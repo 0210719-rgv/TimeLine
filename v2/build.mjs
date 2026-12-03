@@ -1,0 +1,12 @@
+import {mkdir,copyFile,writeFile} from 'node:fs/promises';
+import {resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const base=dirname(fileURLToPath(import.meta.url));
+const output=resolve(base,'dist');
+const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';
+if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)||!key.startsWith('sb_publishable_'))throw Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (publishable key only).');
+await mkdir(output,{recursive:true});
+for(const name of ['index.html','style.css','app.mjs'])await copyFile(resolve(base,'web',name),resolve(output,name));
+await copyFile(resolve(base,'src/api.mjs'),resolve(output,'api.mjs'));
+await writeFile(resolve(output,'config.mjs'),`export const configuration = ${JSON.stringify({url,key})};\n`);
+await writeFile(resolve(output,'_headers'),'/\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n  Content-Security-Policy: default-src \'self\'; connect-src \'self\' '+url+'; script-src \'self\'; style-src \'self\'; frame-ancestors \'none\'; base-uri \'none\'; form-action \'self\'\n');
