@@ -1,0 +1,31 @@
+# TimeLine 2.0 — Foundation v0.2
+
+Isolated development package. No personal data, credentials, production database or hosting configuration is included. This is not a deployed application. Node.js 22+; no npm dependencies.
+
+## Run
+
+```sh
+node --test tests/*.test.mjs
+node src/import-plan.mjs /path/to/TimeLine/data
+```
+
+The dry run prints an inventory and validation results without printing record titles or content or changing the source. To generate a sensitive intermediate migration plan, explicitly add `--private-output /secure/path/plan.json`. The destination must not exist; keep it outside public repositories, shared directories and cloud build artifacts. POSIX permissions are requested as 0600; verify local access controls. The intermediate plan is not a database import script and includes original metadata and auxiliary records. It must not be uploaded publicly.
+
+## What's implemented
+- Source inventory, stable identifiers, nested goal/milestone/task hierarchy, dependency validation, cycle detection, mapping of observed legacy statuses and priorities, date validation, preservation of auxiliary records and unknown item metadata, source fingerprints, explicit local export only. Unknown owner mappings produce warnings; unresolved dependencies and unmapped statuses produce errors.
+- A deterministic briefing engine: overdue and upcoming deadlines, blocked tasks, unresolved prerequisites, awaiting responses and actionable tasks. An unresolved, missing or cancelled prerequisite never unblocks a dependent task. The date is supplied by the caller in the workspace timezone. The input must already be authorized and validated by the backend. The engine is not an AI scheduler and does not send notifications or perform external actions.
+- An updated draft PostgreSQL/Supabase schema that explicitly grants authenticated clients read-only access. Direct writes from browsers are not enabled. Existing composite foreign keys and workspace-scoped RLS are retained. SQL is unexecuted and requires verification in a fresh development database.
+
+## Decisions and limits
+- Map legacy goals to canonical projects only after reviewing their meaning; do not assume one legacy goal equals one of the new projects. Keep legacy IDs, maintain a crosswalk and map identities to authenticated user UUIDs explicitly. Preserve all original JSON and Git history.
+- The intermediate plan preserves metadata, but the current SQL tables cannot yet store every legacy field or auxiliary record. Additional schemas, policies and reconciliation tooling are required. No records have been imported.
+- Next migration must introduce server-side transactional write operations, cycle prevention, revision checks, audit events, idempotent imports and a safe membership-provisioning process. Test simultaneous edits and tenant isolation. Do not expose service-role keys to clients. Add private storage and backup/restore tests before production.
+- No live data or physical devices were used for unit tests. No SQL or RLS runtime tests have been executed.
+
+## Cutover gates
+1. Unpublish old public TimeLine Pages and make repository private. Preserve history securely; review previous public exposure separately.
+2. Connect a fresh Supabase development environment, configure email authentication and verify owner/editor/viewer and cross-workspace access rules, including anonymous access denial.
+3. Run import planner against a private checkout and reconcile all record counts, legacy IDs, user mappings and dependencies. Add auxiliary schemas and import transaction; validate on synthetic fixtures before real data.
+4. Add safe write API, audit trail and restore testing. Then add Project Control Center, integrate existing timeline and Field, and deploy authenticated previews.
+
+No existing repository files were changed by this package.
