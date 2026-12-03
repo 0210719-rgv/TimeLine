@@ -1,5 +1,15 @@
 # TimeLine 2.0 — Foundation v0.2
 
+## Dynamic prototype (December 3, 2026)
+
+`002_dynamic_documents.sql` extends the foundation with lossless workspace documents, version checks, soft archiving and revision history. The `web/` prototype is separate from the legacy timeline and reads only Supabase, never repository JSON. Users require explicit workspace membership. The normalized project/work-item model remains a foundation for a later reconciled mapping; documents are the transitional source of truth.
+
+Run `node --test v2/tests/*.test.mjs` from the repository root. Build for Cloudflare Pages with `node v2/build.mjs`, setting `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the build environment. Output directory: `v2/dist`. Never expose a database password, secret/service-role key, or source JSON through the web build.
+
+After provisioning an explicitly authorized workspace, generate the additive, transactional import with `node v2/src/import-sql.mjs data <workspace-uuid> <new-private-file.sql>`. Execute it in the project's admin SQL editor only. It aborts on changed existing data or mismatched counts, and preserves nested and auxiliary records. The generated SQL contains personal data and must not be committed or published. No data migration has been performed yet.
+
+Production gates still include actual account provisioning and secure sign-in, verified end-to-end migration, proper timeline UI integration, dependency validation on changes, secure backups, and hosting. Do not treat the prototype as a finished replacement for the existing timeline.
+
 Isolated development package. No personal data, credentials, production database or hosting configuration is included. This is not a deployed application. Node.js 22+; no npm dependencies.
 
 ## Run
