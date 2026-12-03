@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeDocuments,hydrateDocuments} from '../src/documents.mjs';
+import {createApi} from '../src/api.mjs';
+const config={users:[],domains:[],bases:[],statuses:[],priorities:[]};
+const goal={id:'g1',title:'Test',status:'planned',milestones:[{id:'m1',title:'Milestone',status:'planned',extra:'retain'}]};
+const files={'config.json':config,'goals/test.json':[goal],'ideas.json':[{id:'i',title:'Idea'}],'resources.json':[],'decisions.json':[],'reviews.json':[]};
+test('preserves entire nested records and config, with no mutation',()=>{const before=JSON.stringify(files);const docs=makeDocuments(files);assert.deepEqual(hydrateDocuments(docs),{config,goals:[goal],ideas:files['ideas.json'],resources:[],decisions:[],reviews:[]});assert.equal(JSON.stringify(files),before);});
+test('rejects duplicate or missing auxiliary IDs',()=>{assert.throws(()=>makeDocuments({...files,'ideas.json':[{id:'i'},{id:'i'}]}),/Duplicate/);assert.throws(()=>makeDocuments({...files,'ideas.json':[{}]}),/Missing/);});
+test('archived documents do not appear in active state',()=>{const rows=makeDocuments(files).map(r=>({...r,archived:r.collection==='goals'}));assert.deepEqual(hydrateDocuments(rows).goals,[]);});
+test('API refuses unauthenticated calls and secret keys, sends expected revision',async()=>{const calls=[];const transport=async(url,opts)=>{calls.push({url,opts});return {ok:true,json:async()=>url.includes('/auth/')?{access_token:'test-token',user:{id:'u'}}:{revision:3}};};const api=createApi({url:'https://test.supabase.co',key:'sb_publishable_test',transport});assert.throws(()=>createApi({url:'https://test.supabase.co',key:'sb_secret_test',transport}));await assert.rejects(api.workspaces(),/Sign in/);await api.signIn('test@example.invalid','synthetic');await api.save('w',{collection:'goals',document_id:'g1',body:goal,revision:2});assert.equal(calls.at(-1).opts.headers.Authorization,'Bearer test-token');assert.equal(JSON.parse(calls.at(-1).opts.body).expected_revision,2);api.signOut();await assert.rejects(api.workspaces(),/Sign in/);});
