@@ -10,6 +10,13 @@ export function createApi({url,key,transport=fetch}) {
   }
   return {
     async signIn(email,password) { const result=await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password},auth:false}); token=result.access_token; return result.user; },
+    async recoverPassword(email) { await request('/auth/v1/recover',{method:'POST',body:{email},auth:false}); },
+    async resetPassword(accessToken,password) {
+      if (!accessToken) throw Error('Open a fresh password recovery link.');
+      token=accessToken;
+      try { await request('/auth/v1/user',{method:'PUT',body:{password}}); }
+      finally { token=null; }
+    },
     signOut(){token=null;},
     workspaces(){return request('/rest/v1/workspaces?select=id,name&order=name');},
     async documents(workspace){
