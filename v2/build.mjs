@@ -7,6 +7,7 @@ const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY|
 if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)||!key.startsWith('sb_publishable_'))throw Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (publishable key only).');
 await mkdir(output,{recursive:true});
 for(const name of ['index.html','style.css','app.mjs'])await copyFile(resolve(base,'web',name),resolve(output,name));
+await writeFile(resolve(output,'orbit-logo.png'),Buffer.from((await readFile(resolve(base,'web/orbit-logo.base64'),'utf8')).trim(),'base64'));
 await copyFile(resolve(base,'src/api.mjs'),resolve(output,'api.mjs'));
 await writeFile(resolve(output,'config.mjs'),`export const configuration = ${JSON.stringify({url,key})};\n`);
 await writeFile(resolve(output,'_headers'),'/\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: SAMEORIGIN\n  Content-Security-Policy: default-src \'self\'; connect-src \'self\' '+url+'; script-src \'self\'; style-src \'self\'; style-src-attr \'unsafe-inline\'; frame-src \'self\'; frame-ancestors \'self\'; base-uri \'none\'; form-action \'self\'\n');
@@ -82,3 +83,4 @@ const nameEl=document.createElement('span'); nameEl.className='domain-name'; nam
   }
   await writeFile(resolve(output,name),source);
 }
+
