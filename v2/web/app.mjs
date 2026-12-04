@@ -41,7 +41,30 @@ try {api=createApi({...configuration,storage:sessionStorage});status('Sign in to
 const recovery=$('#recovery'), forgot=$('#forgot');
 const register=$('#register'), registerLink=$('#register-link');
 const accountsEnabled=configuration.accountsEnabled===true;
-let registering=false, timelineAccess=false, remoteCatalog=null;
+let registering=false, timelineAccess=false, fieldAccess=false, remoteCatalog=null;
+const fieldWorkspace=$('#field-workspace'), fieldFrame=$('#field-frame');
+let fieldRevision=null, fieldGeneration=0;
+function closeField(){fieldGeneration++;fieldFrame.removeAttribute('src');fieldRevision=null;fieldWorkspace.hidden=true;}
+window.addEventListener('message',async event=>{
+  if(event.origin!==location.origin||event.source!==fieldFrame.contentWindow||!signedIn||!fieldAccess||!workspace)return;
+  const message=event.data;
+  if(message?.type!=='orbit-field-request'||typeof message.requestId!=='string')return;
+  const source=event.source, currentWorkspace=workspace, generation=fieldGeneration;
+  const currentSession=()=>signedIn&&fieldAccess&&workspace===currentWorkspace&&source===fieldFrame.contentWindow&&generation===fieldGeneration;
+  const reply=(ok,result,error)=>{if(currentSession())source.postMessage({type:'orbit-field-response',requestId:message.requestId,ok,result,error},location.origin);};
+  try{
+    if(message.action==='load'){
+      const documents=await api.appDocuments(workspace,'field');
+      const current=documents.find(row=>row.document_id==='current'&&!row.archived);
+      if(currentSession())fieldRevision=current?.revision??0;reply(true,current?.body??null);return;
+    }
+    if(message.action!=='save'||fieldRevision===null||!message.document||typeof message.document!=='object')throw Error('Open the cloud workspace before saving');
+    const saved=await api.saveAppDocument(workspace,'field',{document_id:'current',body:message.document,revision:fieldRevision});
+    const row=Array.isArray(saved)?saved[0]:saved;
+    if(!row||!Number.isSafeInteger(row.revision))throw Error('Unable to verify saved revision');
+    if(currentSession())fieldRevision=row.revision;reply(true,null);
+  }catch(error){reply(false,null,error.message);}
+});
 const home=$('#orbit-home'), orbitLogin=$('#orbit-login'), orbitLogout=$('#orbit-logout');
 const plans=$('#orbit-plans'), appInfo=$('#orbit-app-info');
 const catalog=[{id:'timeline',name:'TimeLine',description:'Plan projects, milestones and goals.'},{id:'longevity',name:'Longevity Research',description:'Research, journal and track your progress.'},{id:'field',name:'Field',description:'Organize ideas on an infinite canvas.'}];
@@ -73,6 +96,7 @@ function renderHome(){
 function renderRoute(){
   const route=location.pathname.replace(/\/$/,'');
   const timeline=route==='/timeline';
+  const showField=route==='/field'&&signedIn&&fieldAccess&&!recoveryToken;
   const selectedApp=catalog.find(item=>route==='/'+item.id);
   const planRoute=route==='/plans';
   for(const link of document.querySelectorAll('.nav-links a')){
@@ -82,13 +106,15 @@ function renderRoute(){
   const showLogin=!signedIn&&!recovering&&(Boolean(selectedApp)||signingIn||registering);
   home.hidden=recovering||showLogin||Boolean(selectedApp)||planRoute;
   plans.hidden=recovering||showLogin||!planRoute;
-  appInfo.hidden=recovering||showLogin||!selectedApp||(timeline&&timelineAccess);
+  appInfo.hidden=recovering||showLogin||!selectedApp||(timeline&&timelineAccess)||showField;
   if(!plans.hidden)renderPlans();
   if(!appInfo.hidden){$('#app-info-title').textContent=selectedApp.name;$('#app-info-description').textContent=selectedApp.description;$('#app-info-plan').href='/plans?app='+selectedApp.id;appInfo.querySelector('.orbit-muted').textContent=timeline?'This application requires TimeLine access.':'This app is not yet integrated with Orbit.';}
   register.hidden=!(accountsEnabled&&showLogin&&registering);
   login.hidden=!showLogin||!register.hidden;
   forgot.hidden=login.hidden;registerLink.hidden=!accountsEnabled||login.hidden;
   app.hidden=!(signedIn&&timeline&&timelineAccess&&!recovering);
+  fieldWorkspace.hidden=!showField;
+  if(showField&&!fieldFrame.getAttribute('src'))fieldFrame.src='/field-app/index.html';
   orbitLogin.hidden=signedIn||recovering;
   orbitLogout.hidden=!signedIn;
   document.body.classList.toggle('signed-in',!app.hidden);
@@ -163,22 +189,22 @@ async function load(){if(!workspace)return;const v=++loadVersion;const next=awai
 function render(){const root=$('#records');root.replaceChildren();const q=$('#search').value.toLowerCase();const list=rows.filter(r=>r.collection===$('#collection').value&&(!r.archived||$('#archived').checked)&&JSON.stringify(r.body).toLowerCase().includes(q)).sort((a,b)=>(a.body.targetDate||'9999').localeCompare(b.body.targetDate||'9999'));for(const r of list){const card=document.createElement('article');card.append(text('h3',r.body.title||r.document_id),text('p',r.body.summary),text('p',[r.body.status,r.body.targetDate,r.archived?'Archived':null].filter(Boolean).join(' · ')));if(r.collection==='goals')card.append(text('p',`${r.body.milestones?.length||0} milestones · ${r.body.tasks?.length||0} tasks`));const button=text('button','Open');button.onclick=()=>open(r);card.append(button);root.append(card);}if(!list.length)root.append(text('p','No records in this collection.'));}
 function syncFields(){field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
 function open(row){active=structuredClone(row);syncFields();$('#archive').hidden=!row.revision;$('#archive').textContent=row.archived?'Restore':'Archive';$('#edit-error').textContent='';dialog.showModal();}
-function logout(){api.signOut();++loadVersion;rows=[];workspace=null;active=null;timelineAccess=false;if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
+function logout(){api.signOut();++loadVersion;rows=[];workspace=null;active=null;timelineAccess=false;fieldAccess=false;closeField();if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
 login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button[type=submit]')||login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;finishCredentialForm(login);app.hidden=false;document.body.classList.add('signed-in');showRoadmap();await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};
 const loginObserver=new MutationObserver(()=>{forgot.hidden=login.hidden;});
 loginObserver.observe(login,{attributes:true,attributeFilter:['hidden']});
 async function enterWorkspace(){
   if(accountsEnabled){
-    timelineAccess=await api.hasAppAccess('timeline')===true;
+    [timelineAccess,fieldAccess]=await Promise.all([api.hasAppAccess('timeline'),api.hasAppAccess('field')]);
     await api.ensureWorkspace();
-    if(!timelineAccess){signedIn=true;renderRoute();status('Your Orbit account is ready. Explore the application plans.');return;}
   }else timelineAccess=true;
   const memberships=await api.workspaces();
   if(!memberships.length)throw Error('No workspace membership yet. Contact the workspace owner.');
   $('#workspace').replaceChildren();
   for(const w of memberships){const option=text('option',w.name);option.value=w.id;$('#workspace').append(option);}
   workspace=memberships[0].id;
-  await load();signedIn=true;renderRoute();
+  if(timelineAccess)await load();else status('Your Orbit account is ready. Explore the application plans.');
+  signedIn=true;renderRoute();
 }
 login.onsubmit=async event=>{
   event.preventDefault();const button=login.querySelector('button[type=submit]');button.disabled=true;
