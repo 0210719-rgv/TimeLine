@@ -39,26 +39,29 @@ if(roadmap){
 const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=value??'';return el;};
 try {api=createApi({...configuration,storage:sessionStorage});status('Sign in to your private workspace.');} catch(e){status(e.message);login.hidden=true;}
 const recovery=$('#recovery'), forgot=$('#forgot');
+const register=$('#register'), registerLink=$('#register-link');
+const accountsEnabled=configuration.accountsEnabled===true;
+let registering=false, timelineAccess=false, remoteCatalog=null;
 const home=$('#orbit-home'), orbitLogin=$('#orbit-login'), orbitLogout=$('#orbit-logout');
 const plans=$('#orbit-plans'), appInfo=$('#orbit-app-info');
 const catalog=[{id:'timeline',name:'TimeLine',description:'Plan projects, milestones and goals.'},{id:'longevity',name:'Longevity Research',description:'Research, journal and track your progress.'},{id:'field',name:'Field',description:'Organize ideas on an infinite canvas.'}];
 function renderPlans(){
   const selected=new URLSearchParams(location.search).get('app');
-  const offers=[...catalog,{id:'all-apps',name:'All apps',description:'TimeLine, Longevity Research and Field.'}];
+  const offers=remoteCatalog?remoteCatalog.plans.map(plan=>({id:plan.id,name:plan.name,description:remoteCatalog.planApps.filter(item=>item.plan_id===plan.id).map(item=>remoteCatalog.apps.find(app=>app.id===item.app_id)?.name).filter(Boolean).join(', ')})):[...catalog,{id:'all-apps',name:'All apps',description:'TimeLine, Longevity Research and Field.'}];
   const grid=$('#plan-list');grid.replaceChildren();
   for(const offer of offers){const card=text('article','');card.className='app-card';card.dataset.app=offer.id;const heading=text('div','');heading.className='app-card-header';const icon=text('span',({'timeline':'↗','longevity':'♡','field':'✳','all-apps':'◎'})[offer.id]);icon.className='app-icon';icon.setAttribute('aria-hidden','true');heading.append(icon,text('h2',offer.name));const state=text('p',offer.id===selected?'Selected plan · Coming soon':'Coming soon');state.className='app-state';card.append(heading,text('p',offer.description),state);grid.append(card);}
 }
 let signedIn=false, signingIn=false;
 function navigate(path){
   history.pushState(null,'',path);
-  signingIn=false;
+  signingIn=false;registering=false;
   renderRoute();
 }
 function renderHome(){
   $('#orbit-heading').textContent=signedIn?'Your workspace':'Your apps';
   $('#orbit-intro').textContent=signedIn?'Continue where you left off.':'Explore the apps in Orbit.';
   const summary=$('#timeline-summary');summary.replaceChildren();
-  if(!signedIn)return;
+  if(!signedIn||!timelineAccess)return;
   const goals=rows.filter(r=>r.collection==='goals'&&!r.archived);
   const count=text('p','');count.className='goal-count';count.append(text('strong',String(goals.length)),text('span','goals in your workspace'));summary.append(count);
   const upcoming=goals.filter(r=>r.body.targetDate&&r.body.status!=='completed').sort((a,b)=>a.body.targetDate.localeCompare(b.body.targetDate)).slice(0,3);
@@ -76,15 +79,16 @@ function renderRoute(){
     if(link.getAttribute('href')===(route||'/'))link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
   }
   const recovering=Boolean(recoveryToken);
-  const showLogin=!signedIn&&!recovering&&(Boolean(selectedApp)||signingIn);
+  const showLogin=!signedIn&&!recovering&&(Boolean(selectedApp)||signingIn||registering);
   home.hidden=recovering||showLogin||Boolean(selectedApp)||planRoute;
   plans.hidden=recovering||showLogin||!planRoute;
-  appInfo.hidden=recovering||showLogin||!selectedApp||timeline;
+  appInfo.hidden=recovering||showLogin||!selectedApp||(timeline&&timelineAccess);
   if(!plans.hidden)renderPlans();
-  if(!appInfo.hidden){$('#app-info-title').textContent=selectedApp.name;$('#app-info-description').textContent=selectedApp.description;$('#app-info-plan').href='/plans?app='+selectedApp.id;}
-  login.hidden=!showLogin;
-  forgot.hidden=!showLogin;
-  app.hidden=!(signedIn&&timeline&&!recovering);
+  if(!appInfo.hidden){$('#app-info-title').textContent=selectedApp.name;$('#app-info-description').textContent=selectedApp.description;$('#app-info-plan').href='/plans?app='+selectedApp.id;appInfo.querySelector('.orbit-muted').textContent=timeline?'This application requires TimeLine access.':'This app is not yet integrated with Orbit.';}
+  register.hidden=!(accountsEnabled&&showLogin&&registering);
+  login.hidden=!showLogin||!register.hidden;
+  forgot.hidden=login.hidden;registerLink.hidden=!accountsEnabled||login.hidden;
+  app.hidden=!(signedIn&&timeline&&timelineAccess&&!recovering);
   orbitLogin.hidden=signedIn||recovering;
   orbitLogout.hidden=!signedIn;
   document.body.classList.toggle('signed-in',!app.hidden);
@@ -101,8 +105,10 @@ document.addEventListener('click',event=>{
   if(!link||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
   event.preventDefault();navigate(link.getAttribute('href'));
 });
-window.addEventListener('popstate',()=>{signingIn=false;renderRoute();});
-orbitLogin.onclick=()=>{signingIn=true;renderRoute();};
+window.addEventListener('popstate',()=>{signingIn=false;registering=false;renderRoute();});
+orbitLogin.onclick=()=>{signingIn=true;registering=false;renderRoute();};
+registerLink.onclick=()=>{registering=true;renderRoute();};
+$('#register-back').onclick=()=>{registering=false;signingIn=true;renderRoute();};
 for(const toggle of document.querySelectorAll('[data-password-toggle]')){
   const input=document.getElementById(toggle.dataset.passwordToggle);
   const label=toggle.getAttribute('aria-label');
@@ -127,10 +133,20 @@ let recoveryToken=callback.get('type')==='recovery'?callback.get('access_token')
 if(callback.has('access_token')||callback.has('error')) history.replaceState(null,'',location.pathname+location.search);
 if(recoveryToken&&api){login.hidden=true;forgot.hidden=true;recovery.hidden=false;status('Choose a new Orbit password.');}
 else if(callback.has('error')) status('Recovery link expired or invalid. Enter your email to request a fresh link.');
+else if(callback.get('type')==='signup'){signingIn=true;status('Email verified. Sign in to your Orbit account.');}
+register.onsubmit=async event=>{
+  event.preventDefault();if(!accountsEnabled)return;
+  const {email,password,confirm}=register.elements;
+  if(password.value!==confirm.value){status('Passwords must match.');return;}
+  const button=register.querySelector('button[type=submit]');button.disabled=true;
+  try{await api.signUp(email.value,password.value,location.origin+location.pathname+location.search);finishCredentialForm(register);registering=false;signingIn=true;renderRoute();status('Check your email for an account confirmation link.');}
+  catch(error){status(error.message);}
+  finally{button.disabled=false;}
+};
 forgot.onclick=async()=>{
   if(!login.elements.email.reportValidity())return;
   forgot.disabled=true;
-  try{await api.recoverPassword(login.elements.email.value);status('If the account exists, a recovery email has been sent.');}
+  try{await api.recoverPassword(login.elements.email.value,accountsEnabled?location.origin+location.pathname+location.search:undefined);status('If the account exists, a recovery email has been sent.');}
   catch(e){status('Unable to request recovery. Please try again later.');}
   finally{forgot.disabled=false;}
 };
@@ -147,11 +163,16 @@ async function load(){if(!workspace)return;const v=++loadVersion;const next=awai
 function render(){const root=$('#records');root.replaceChildren();const q=$('#search').value.toLowerCase();const list=rows.filter(r=>r.collection===$('#collection').value&&(!r.archived||$('#archived').checked)&&JSON.stringify(r.body).toLowerCase().includes(q)).sort((a,b)=>(a.body.targetDate||'9999').localeCompare(b.body.targetDate||'9999'));for(const r of list){const card=document.createElement('article');card.append(text('h3',r.body.title||r.document_id),text('p',r.body.summary),text('p',[r.body.status,r.body.targetDate,r.archived?'Archived':null].filter(Boolean).join(' · ')));if(r.collection==='goals')card.append(text('p',`${r.body.milestones?.length||0} milestones · ${r.body.tasks?.length||0} tasks`));const button=text('button','Open');button.onclick=()=>open(r);card.append(button);root.append(card);}if(!list.length)root.append(text('p','No records in this collection.'));}
 function syncFields(){field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
 function open(row){active=structuredClone(row);syncFields();$('#archive').hidden=!row.revision;$('#archive').textContent=row.archived?'Restore':'Archive';$('#edit-error').textContent='';dialog.showModal();}
-function logout(){api.signOut();++loadVersion;rows=[];workspace=null;active=null;if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();status('Signed out.');}
+function logout(){api.signOut();++loadVersion;rows=[];workspace=null;active=null;timelineAccess=false;if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
 login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button[type=submit]')||login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;finishCredentialForm(login);app.hidden=false;document.body.classList.add('signed-in');showRoadmap();await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};
 const loginObserver=new MutationObserver(()=>{forgot.hidden=login.hidden;});
 loginObserver.observe(login,{attributes:true,attributeFilter:['hidden']});
 async function enterWorkspace(){
+  if(accountsEnabled){
+    timelineAccess=await api.hasAppAccess('timeline')===true;
+    await api.ensureWorkspace();
+    if(!timelineAccess){signedIn=true;renderRoute();status('Your Orbit account is ready. Explore the application plans.');return;}
+  }else timelineAccess=true;
   const memberships=await api.workspaces();
   if(!memberships.length)throw Error('No workspace membership yet. Contact the workspace owner.');
   $('#workspace').replaceChildren();
@@ -178,4 +199,5 @@ if(api&&!recoveryToken){
   catch(error){logout();signedIn=false;renderRoute();status('Please sign in again.');}
   finally{button.disabled=false;}
 }
+if(api&&accountsEnabled){try{remoteCatalog=await api.getCatalog();if(!plans.hidden)renderPlans();}catch{status('The Orbit catalog is temporarily unavailable.');}}
 
