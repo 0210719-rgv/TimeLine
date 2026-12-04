@@ -172,7 +172,7 @@ const longevityTabs=text('nav','');longevityTabs.className='longevity-tabs';long
 const overview=text('section','');overview.className='longevity-overview';
 const overviewTitle=text('h2','Your space today');const overviewLead=text('p','Choose where to start. Your records stay in your Orbit account.');overviewLead.className='longevity-muted';
 const overviewGrid=text('div','');overviewGrid.className='longevity-overview-grid';overview.append(overviewTitle,overviewLead,overviewGrid);
-function overviewCard(icon,title,description,target,action,metric){const button=text('button','');button.type='button';button.className='longevity-shortcut';const mark=text('span',icon);mark.className='longevity-shortcut-icon';mark.setAttribute('aria-hidden','true');const titleEl=text('strong',title);const detail=text('span',description);detail.className='longevity-muted';const arrow=text('span','↗');arrow.className='longevity-arrow';arrow.setAttribute('aria-hidden','true');button.append(mark,titleEl,detail,arrow);if(metric)button.append(metric);button.onclick=()=>{showLongevityView(target);if(action)action();};overviewGrid.append(button);}
+function overviewCard(icon,title,description,target,action,metric){const button=text('button','');button.type='button';button.className='longevity-shortcut';const mark=text('span',icon);mark.className='longevity-shortcut-icon';mark.setAttribute('aria-hidden','true');const titleEl=text('strong',title);const detail=text('span',description);detail.className='longevity-muted';const arrow=text('span','›');arrow.className='longevity-arrow';arrow.setAttribute('aria-hidden','true');button.append(mark,titleEl,detail,arrow);if(metric)button.append(metric);button.onclick=()=>{showLongevityView(target);if(action)action();};overviewGrid.append(button);}
 const journalMetric=text('span','');journalMetric.className='longevity-metric';const recordsMetric=text('span','');recordsMetric.className='longevity-metric';
 overviewCard('✎','Journal','Capture a thought or everyday reflection.','journal',()=>journalInput.focus(),journalMetric);
 overviewCard('▦','Personal records','Activity, meals, recipes and measurements.','records',null,recordsMetric);
@@ -291,6 +291,7 @@ function renderRoute(){
   forgot.hidden=login.hidden;registerLink.hidden=!accountsEnabled||login.hidden;
   app.hidden=!(signedIn&&timeline&&timelineAccess&&!recovering);
   longevityPanel.hidden=!showLongevity;
+  $('#status').hidden=showLongevity;
   if(showLongevity&&journalWorkspace!==workspace)loadJournal();
   if(showLongevity&&trackerWorkspace!==workspace)loadTracker();
   fieldWorkspace.hidden=!showField;
