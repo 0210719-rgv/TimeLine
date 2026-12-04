@@ -36,6 +36,8 @@ export function createApi({url,key,transport=fetch,storage=null}) {
     ]);return {apps,plans,planApps};},
     hasAppAccess(app){return request('/rest/v1/rpc/orbit_has_access',{method:'POST',body:{app}});},
     ensureWorkspace(){return request('/rest/v1/rpc/ensure_orbit_workspace',{method:'POST',body:{}});},
+    appDocuments(workspace,app){return request('/rest/v1/orbit_app_documents?workspace_id=eq.'+encodeURIComponent(workspace)+'&app_id=eq.'+encodeURIComponent(app)+'&select=document_id,body,revision,archived,updated_at&order=updated_at.desc');},
+    saveAppDocument(workspace,app,row){return request('/rest/v1/rpc/save_orbit_app_document',{method:'POST',body:{w:workspace,app,d:row.document_id,payload:row.body,expected_revision:row.revision??0,archive_document:row.archived??false}});},
     async restoreSession(){try{refreshToken=JSON.parse(storage?.getItem(storageKey)||'null')?.refreshToken||null;}catch{clear();}if(!refreshToken)return false;await refresh();return true;},
     async recoverPassword(email,redirectTo) { await request('/auth/v1/recover'+(redirectTo?'?redirect_to='+encodeURIComponent(redirectTo):''),{method:'POST',body:{email},auth:false}); },
     async resetPassword(accessToken,password) {
