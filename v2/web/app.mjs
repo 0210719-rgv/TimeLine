@@ -67,6 +67,29 @@ window.addEventListener('message',async event=>{
 });
 // The first native Longevity module is a private journal. The legacy app and
 // its backups are intentionally untouched until an explicit migration is tested.
+// Portable journal backup format. Only explicit note fields are imported;
+// unrelated profile data, sync settings and credentials are never copied.
+function parseJournalBackup(input){
+  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Choose a supported JSON backup.');
+  const native=input.format==='orbit-journal-v1';
+  const entries=native?input.entries:(input.appState?.dailyLogs??input.app?.data?.dailyLogs??input.dailyLogs);
+  if(!Array.isArray(entries)||entries.length>250)throw Error('Choose a journal backup with up to 250 entries.');
+  const clean=[];
+  for(const entry of entries){
+    if(!entry||typeof entry!=='object')continue;
+    const note=native?entry.note:entry.notes;
+    if(typeof note!=='string'||!note.trim())continue;
+    if(note.length>10000)throw Error('One entry exceeds the 10,000 character limit.');
+    const rawDate=native?entry.createdAt:(entry.createdAt??entry.date);
+    const date=typeof rawDate==='string'&&rawDate.length<=40&&Number.isFinite(Date.parse(rawDate))?new Date(rawDate).toISOString():null;
+    clean.push({note:note.trim(),createdAt:date});
+  }
+  return clean;
+}
+async function journalBackupId(entry){
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([entry.note,entry.createdAt])));
+  return 'import-'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+}
 const longevityPanel=text('section','');longevityPanel.hidden=true;longevityPanel.className='app-card';longevityPanel.dataset.app='longevity';
 const journalTitle=text('h2','Longevity Research · Private journal');
 const journalIntro=text('p','Your Orbit journal is saved privately in your cloud workspace. Your original Longevity app and its existing data are unchanged.');
@@ -79,8 +102,22 @@ const journalStatus=text('p','');journalStatus.setAttribute('role','status');
 const journalList=text('div','');const journalReload=text('button','Refresh journal');journalReload.type='button';
 journalForm.append(journalLabel,journalSave,journalCancel);longevityPanel.append(journalTitle,journalIntro,journalLegacy,journalForm,journalReload,journalStatus,journalList);
 $('#orbit-app-info').after(longevityPanel);
+const journalBackup=document.createElement('details');journalBackup.append(text('summary','Journal backup and migration'));
+journalBackup.append(text('p','Export a copy of your Orbit journal, or choose an original Longevity JSON backup to transfer daily note text only. Other records and settings stay in the original app. No file is uploaded until you confirm.'));
+const backupFile=document.createElement('input');backupFile.type='file';backupFile.accept='.json,application/json';backupFile.setAttribute('aria-label','Choose journal backup');
+const backupPreview=text('p','');backupPreview.setAttribute('role','status');
+const backupImport=text('button','Import notes');backupImport.type='button';backupImport.disabled=true;
+const backupExport=text('button','Export journal');backupExport.type='button';
+journalBackup.append(backupFile,backupPreview,backupImport,backupExport);longevityPanel.append(journalBackup);
+let pendingNotes=[];
+function clearBackup(){pendingNotes=[];backupFile.value='';backupPreview.textContent='';backupImport.disabled=true;}
+backupFile.onchange=async()=>{clearPending();const file=backupFile.files?.[0];if(!file)return;const w=workspace,g=journalGeneration;try{if(file.size>5000000)throw Error('Backup exceeds 5 MB. Export a smaller backup.');const parsed=parseJournalBackup(JSON.parse(await file.text()));if(!journalCurrent(g,w)||backupFile.files?.[0]!==file)return;pendingNotes=parsed;backupPreview.textContent=parsed.length+' eligible notes. Import adds missing notes only; existing notes are not replaced.';backupImport.disabled=!parsed.length;}catch(error){if(journalCurrent(g,w))backupPreview.textContent=error.message;}};
+function clearPending(){pendingNotes=[];backupPreview.textContent='';backupImport.disabled=true;}
+backupExport.onclick=()=>{if(!signedIn||!longevityAccess||journalWorkspace!==workspace||journalBusy)return;const entries=journalRows.map(row=>({note:row.body.note,createdAt:row.body.createdAt??null}));const url=URL.createObjectURL(new Blob([JSON.stringify({format:'orbit-journal-v1',entries},null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='orbit-journal-backup.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+backupImport.onclick=async()=>{if(!pendingNotes.length||journalBusy||!signedIn||!longevityAccess||journalWorkspace!==workspace)return;const w=workspace,g=journalGeneration,notes=pendingNotes.slice();journalBusy=true;backupImport.disabled=true;journalSave.disabled=true;journalReload.disabled=true;let added=0,skipped=0;try{const existing=await api.appDocuments(w,'longevity');if(!journalCurrent(g,w))return;const known=new Set(existing.map(row=>row.document_id));for(const row of existing){if(row.body?.kind==='journal'&&typeof row.body.note==='string')known.add(await journalBackupId({note:row.body.note.trim(),createdAt:row.body.createdAt&&Number.isFinite(Date.parse(row.body.createdAt))?new Date(row.body.createdAt).toISOString():null}));}for(const entry of notes){if(!journalCurrent(g,w))return;const id=await journalBackupId(entry);if(!journalCurrent(g,w))return;if(known.has(id)){skipped++;continue;}await api.saveAppDocument(w,'longevity',{document_id:id,revision:0,body:{kind:'journal',note:entry.note,createdAt:entry.createdAt}});known.add(id);added++;}if(journalCurrent(g,w)){clearBackup();backupPreview.textContent=added+' added, '+skipped+' already present.';await loadJournal();}}catch{if(journalCurrent(g,w))backupPreview.textContent=added+' added before an interruption. Refresh and retry; existing imports are not overwritten.';}finally{if(journalCurrent(g,w)){journalBusy=false;journalSave.disabled=false;journalReload.disabled=false;backupImport.disabled=!pendingNotes.length;}}};
+
 let journalGeneration=0,journalWorkspace=null,journalRows=[],journalEditing=null,journalBusy=false;
-function clearJournal(){journalGeneration++;journalWorkspace=null;journalRows=[];journalEditing=null;journalBusy=false;journalInput.value='';journalList.replaceChildren();journalStatus.textContent='';journalSave.disabled=true;journalReload.disabled=false;journalSave.textContent='Save entry';journalCancel.hidden=true;longevityPanel.hidden=true;}
+function clearJournal(){clearBackup();journalGeneration++;journalWorkspace=null;journalRows=[];journalEditing=null;journalBusy=false;journalInput.value='';journalList.replaceChildren();journalStatus.textContent='';journalSave.disabled=true;journalReload.disabled=false;journalSave.textContent='Save entry';journalCancel.hidden=true;longevityPanel.hidden=true;}
 function journalCurrent(g,w){return g===journalGeneration&&w===workspace&&signedIn&&longevityAccess&&journalWorkspace===w;}
 function resetJournalEdit(){journalEditing=null;journalInput.value='';journalSave.textContent='Save entry';journalCancel.hidden=true;}
 journalCancel.onclick=resetJournalEdit;
