@@ -53,6 +53,7 @@ alter table public.orbit_access_grants enable row level security;
 revoke all on public.orbit_apps,public.orbit_plans,public.orbit_plan_apps,public.orbit_access_grants from public,anon,authenticated;
 grant select on public.orbit_apps,public.orbit_plans,public.orbit_plan_apps to anon,authenticated;
 grant select on public.orbit_access_grants to authenticated;
+grant select,insert,update on public.orbit_apps,public.orbit_plans,public.orbit_plan_apps,public.orbit_access_grants to service_role;
 create policy catalog_read on public.orbit_apps for select to anon,authenticated using(true);
 create policy plans_read on public.orbit_plans for select to anon,authenticated using(true);
 create policy plan_apps_read on public.orbit_plan_apps for select to anon,authenticated using(true);
