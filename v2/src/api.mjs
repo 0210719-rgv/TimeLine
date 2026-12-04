@@ -1,23 +1,42 @@
-export function createApi({url,key,transport=fetch}) {
+export function createApi({url,key,transport=fetch,storage=null}) {
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url) || typeof key !== 'string' || !key.startsWith('sb_publishable_')) throw Error('A Supabase project URL and publishable key are required');
-  let token = null;
+  let token = null, refreshToken=null, expiresAt=0, pendingRefresh=null, generation=0;
+  const storageKey='orbit-session:'+url;
+  function clear(){token=null;refreshToken=null;expiresAt=0;generation++;try{storage?.removeItem(storageKey);}catch{}}
+  function remember(result){
+    if(!result?.access_token||!result?.refresh_token)throw Error('Invalid sign-in response');
+    token=result.access_token;refreshToken=result.refresh_token;expiresAt=Date.now()+Number(result.expires_in||3600)*1000;
+    try{storage?.setItem(storageKey,JSON.stringify({refreshToken}));}catch{}
+  }
+  async function refresh(){
+    if(!refreshToken)throw Error('Sign in first');
+    if(pendingRefresh)return pendingRefresh;
+    const version=generation;
+    pendingRefresh=(async()=>{
+      try{const result=await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:refreshToken},auth:false});if(version!==generation)throw Error('Session changed');remember(result);return true;}
+      catch(error){if(version===generation)clear();throw error;}
+      finally{pendingRefresh=null;}
+    })();
+    return pendingRefresh;
+  }
   async function request(path,{method='GET',body,auth=true}={}) {
-    if(auth&&!token) throw Error('Sign in first');
+    if(auth&&(!token||Date.now()+30000>=expiresAt))await refresh();
     const response=await transport(url+path,{method,headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:'no-store'});
     const result=await response.json().catch(()=>null);
     if (!response.ok) throw Error(result?.message || result?.msg || `Request failed (${response.status})`);
     return result;
   }
   return {
-    async signIn(email,password) { const result=await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password},auth:false}); token=result.access_token; return result.user; },
+    async signIn(email,password) { clear();const version=generation;const result=await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password},auth:false});if(version!==generation)throw Error('Session changed');remember(result);return result.user; },
+    async restoreSession(){try{refreshToken=JSON.parse(storage?.getItem(storageKey)||'null')?.refreshToken||null;}catch{clear();}if(!refreshToken)return false;await refresh();return true;},
     async recoverPassword(email) { await request('/auth/v1/recover',{method:'POST',body:{email},auth:false}); },
     async resetPassword(accessToken,password) {
       if (!accessToken) throw Error('Open a fresh password recovery link.');
-      token=accessToken;
+      clear();token=accessToken;expiresAt=Date.now()+60000;
       try { await request('/auth/v1/user',{method:'PUT',body:{password}}); }
-      finally { token=null; }
+      finally { clear(); }
     },
-    signOut(){token=null;},
+    signOut(){const previous=token;clear();if(previous)void transport(url+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:key,Authorization:`Bearer ${previous}`},cache:'no-store'}).catch(()=>{});},
     workspaces(){return request('/rest/v1/workspaces?select=id,name&order=name');},
     async documents(workspace){
       const filter=encodeURIComponent(workspace); let rows=[];
