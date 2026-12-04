@@ -84,6 +84,11 @@ function renderHome(){
   $('#orbit-heading').textContent=signedIn?'Your workspace':'Your apps';
   $('#orbit-intro').textContent=signedIn?'Continue where you left off.':'Explore the apps in Orbit.';
   const summary=$('#timeline-summary');summary.replaceChildren();
+  const fieldCard=document.querySelector('[data-app="field"]');
+  const fieldAvailable=remoteCatalog?.apps.some(app=>app.id==='field'&&app.available);
+  fieldCard.querySelector('.app-state').textContent=fieldAccess?'Cloud workspace · private':fieldAvailable?'Available with Field access':'Integration planned';
+  const fieldLink=fieldCard.querySelector('.orbit-button');
+  fieldLink.firstChild.textContent=fieldAccess?'Open Field ':'Explore Field ';
   if(!signedIn||!timelineAccess)return;
   const goals=rows.filter(r=>r.collection==='goals'&&!r.archived);
   const count=text('p','');count.className='goal-count';count.append(text('strong',String(goals.length)),text('span','goals in your workspace'));summary.append(count);
@@ -108,7 +113,7 @@ function renderRoute(){
   plans.hidden=recovering||showLogin||!planRoute;
   appInfo.hidden=recovering||showLogin||!selectedApp||(timeline&&timelineAccess)||showField;
   if(!plans.hidden)renderPlans();
-  if(!appInfo.hidden){$('#app-info-title').textContent=selectedApp.name;$('#app-info-description').textContent=selectedApp.description;$('#app-info-plan').href='/plans?app='+selectedApp.id;appInfo.querySelector('.orbit-muted').textContent=timeline?'This application requires TimeLine access.':'This app is not yet integrated with Orbit.';}
+  if(!appInfo.hidden){$('#app-info-title').textContent=selectedApp.name;$('#app-info-description').textContent=selectedApp.description;$('#app-info-plan').href='/plans?app='+selectedApp.id;appInfo.querySelector('.orbit-muted').textContent=timeline?'This application requires TimeLine access.':route==='/field'&&remoteCatalog?.apps.some(app=>app.id==='field'&&app.available)?'This application requires Field access.':'This app is not yet integrated with Orbit.';}
   register.hidden=!(accountsEnabled&&showLogin&&registering);
   login.hidden=!showLogin||!register.hidden;
   forgot.hidden=login.hidden;registerLink.hidden=!accountsEnabled||login.hidden;
@@ -225,5 +230,5 @@ if(api&&!recoveryToken){
   catch(error){logout();signedIn=false;renderRoute();status('Please sign in again.');}
   finally{button.disabled=false;}
 }
-if(api&&accountsEnabled){try{remoteCatalog=await api.getCatalog();if(!plans.hidden)renderPlans();}catch{status('The Orbit catalog is temporarily unavailable.');}}
+if(api&&accountsEnabled){try{remoteCatalog=await api.getCatalog();if(!plans.hidden)renderPlans();if(!home.hidden)renderHome();}catch{status('The Orbit catalog is temporarily unavailable.');}}
 
