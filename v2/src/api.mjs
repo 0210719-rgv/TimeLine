@@ -34,6 +34,8 @@ export function createApi({url,key,transport=fetch,storage=null}) {
       request('/rest/v1/orbit_plans?select=id,name,available&order=id',{auth:false}),
       request('/rest/v1/orbit_plan_apps?select=plan_id,app_id',{auth:false})
     ]);return {apps,plans,planApps};},
+    account(){return request('/auth/v1/user');},
+    async accessGrants(){return request('/rest/v1/orbit_access_grants?select=plan_id,source,starts_at,ends_at,revoked_at&order=starts_at.desc');},
     hasAppAccess(app){return request('/rest/v1/rpc/orbit_has_access',{method:'POST',body:{app}});},
     ensureWorkspace(){return request('/rest/v1/rpc/ensure_orbit_workspace',{method:'POST',body:{}});},
     appDocuments(workspace,app){return request('/rest/v1/orbit_app_documents?workspace_id=eq.'+encodeURIComponent(workspace)+'&app_id=eq.'+encodeURIComponent(app)+'&select=document_id,body,revision,archived,updated_at&order=updated_at.desc');},
