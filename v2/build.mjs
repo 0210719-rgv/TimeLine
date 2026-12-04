@@ -24,7 +24,7 @@ if(process.env.ORBIT_ACCOUNTS_ENABLED==='1'){
     await cp(resolve(fieldSource,'apps/web/dist'),resolve(output,'field-app'),{recursive:true});
   }finally{await rm(fieldSource,{recursive:true,force:true});}
 }
-await writeFile(resolve(output,'_headers'),'/\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: SAMEORIGIN\n  Content-Security-Policy: default-src \'self\'; connect-src \'self\' '+url+'; script-src \'self\'; style-src \'self\'; style-src-attr \'unsafe-inline\'; frame-src \'self\'; frame-ancestors \'self\'; base-uri \'none\'; form-action \'self\'\n');
+await writeFile(resolve(output,'_headers'),'/*\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: SAMEORIGIN\n  Content-Security-Policy: default-src \'self\'; connect-src \'self\' '+url+'; script-src \'self\'; img-src \'self\' data: blob:; style-src \'self\'; style-src-attr \'unsafe-inline\'; frame-src \'self\'; frame-ancestors \'self\'; base-uri \'none\'; form-action \'self\'\n');
 
 /* Reuse the original roadmap interface with authenticated records supplied by the app. */
 const root=resolve(base,'..');
