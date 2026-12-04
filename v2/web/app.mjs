@@ -8,6 +8,24 @@ const field=n=>edit.elements.namedItem(n);
 const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=value??'';return el;};
 try {api=createApi(configuration);status('Sign in to your private workspace.');} catch(e){status(e.message);login.hidden=true;}
 const recovery=$('#recovery'), forgot=$('#forgot');
+for(const toggle of document.querySelectorAll('[data-password-toggle]')){
+  const input=document.getElementById(toggle.dataset.passwordToggle);
+  const label=toggle.getAttribute('aria-label');
+  const setVisible=visible=>{
+    input.type=visible?'text':'password';
+    toggle.textContent=visible?'Hide':'Show';
+    toggle.setAttribute('aria-pressed',String(visible));
+    toggle.setAttribute('aria-label',visible?label.replace('Show','Hide'):label);
+  };
+  toggle.onclick=()=>setVisible(input.type==='password');
+  input.form.addEventListener('reset',()=>setVisible(false));
+  input.form.addEventListener('submit',()=>setVisible(false),{capture:true});
+}
+function finishCredentialForm(form){
+  form.hidden=true;
+  // Give password managers the successful form transition before clearing it.
+  requestAnimationFrame(()=>requestAnimationFrame(()=>form.reset()));
+}
 if(!api) forgot.hidden=true;
 const callback=new URLSearchParams(location.hash.slice(1));
 let recoveryToken=callback.get('type')==='recovery'?callback.get('access_token'):null;
@@ -25,8 +43,8 @@ recovery.onsubmit=async e=>{
   e.preventDefault();
   const password=recovery.elements.password.value;
   if(password!==recovery.elements.confirm.value){status('Passwords must match.');return;}
-  const button=recovery.querySelector('button');button.disabled=true;
-  try{await api.resetPassword(recoveryToken,password);recoveryToken=null;recovery.reset();recovery.hidden=true;login.hidden=false;forgot.hidden=false;status('Password updated. Sign in with your new password.');}
+  const button=recovery.querySelector('button[type=submit]')||recovery.querySelector('button');button.disabled=true;
+  try{await api.resetPassword(recoveryToken,password);recoveryToken=null;finishCredentialForm(recovery);login.hidden=false;forgot.hidden=false;status('Password updated. Sign in with your new password.');}
   catch(e){status(e.message);}
   finally{button.disabled=false;}
 };
@@ -35,7 +53,7 @@ function render(){const root=$('#records');root.replaceChildren();const q=$('#se
 function syncFields(){field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
 function open(row){active=structuredClone(row);syncFields();$('#archive').hidden=!row.revision;$('#archive').textContent=row.archived?'Restore':'Archive';$('#edit-error').textContent='';dialog.showModal();}
 function logout(){api.signOut();++loadVersion;rows=[];workspace=null;active=null;if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;login.hidden=false;login.reset();status('Signed out.');}
-login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);login.reset();const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;login.hidden=true;app.hidden=false;await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};
+login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button[type=submit]')||login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;finishCredentialForm(login);app.hidden=false;await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};
 const loginObserver=new MutationObserver(()=>{forgot.hidden=login.hidden;});
 loginObserver.observe(login,{attributes:true,attributeFilter:['hidden']});
 $('#logout').onclick=logout;$('#refresh').onclick=()=>load().catch(e=>status(e.message));$('#workspace').onchange=()=>{workspace=$('#workspace').value;rows=[];render();load().catch(e=>status(e.message));};for(const id of ['collection','search','archived'])$('#'+id).oninput=render;
