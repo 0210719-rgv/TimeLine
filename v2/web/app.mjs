@@ -46,7 +46,7 @@ function renderPlans(){
   const selected=new URLSearchParams(location.search).get('app');
   const offers=[...catalog,{id:'all-apps',name:'All apps',description:'TimeLine, Longevity Research and Field.'}];
   const grid=$('#plan-list');grid.replaceChildren();
-  for(const offer of offers){const card=text('article','');card.append(text('h3',offer.name),text('p',offer.description),text('p',offer.id===selected?'Selected plan · Coming soon':'Coming soon'));grid.append(card);}
+  for(const offer of offers){const card=text('article','');card.className='app-card';card.dataset.app=offer.id;const heading=text('div','');heading.className='app-card-header';const icon=text('span',({'timeline':'↗','longevity':'♡','field':'✳','all-apps':'◎'})[offer.id]);icon.className='app-icon';icon.setAttribute('aria-hidden','true');heading.append(icon,text('h2',offer.name));const state=text('p',offer.id===selected?'Selected plan · Coming soon':'Coming soon');state.className='app-state';card.append(heading,text('p',offer.description),state);grid.append(card);}
 }
 let signedIn=false, signingIn=false;
 function navigate(path){
@@ -60,10 +60,10 @@ function renderHome(){
   const summary=$('#timeline-summary');summary.replaceChildren();
   if(!signedIn)return;
   const goals=rows.filter(r=>r.collection==='goals'&&!r.archived);
-  summary.append(text('p',`${goals.length} goals in this workspace`));
+  const count=text('p','');count.className='goal-count';count.append(text('strong',String(goals.length)),text('span','goals in your workspace'));summary.append(count);
   const upcoming=goals.filter(r=>r.body.targetDate&&r.body.status!=='completed').sort((a,b)=>a.body.targetDate.localeCompare(b.body.targetDate)).slice(0,3);
   for(const row of upcoming){
-    const link=text('a',`${row.body.title||row.document_id} · ${row.body.targetDate}`);
+    const link=text('a','');link.append(text('span',row.body.title||row.document_id),text('time',row.body.targetDate));link.lastElementChild.dateTime=row.body.targetDate;
     link.href='/timeline?goal='+encodeURIComponent(row.document_id);link.dataset.route='';summary.append(link);
   }
 }
@@ -72,6 +72,9 @@ function renderRoute(){
   const timeline=route==='/timeline';
   const selectedApp=catalog.find(item=>route==='/'+item.id);
   const planRoute=route==='/plans';
+  for(const link of document.querySelectorAll('.nav-links a')){
+    if(link.getAttribute('href')===(route||'/'))link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
+  }
   const recovering=Boolean(recoveryToken);
   const showLogin=!signedIn&&!recovering&&(Boolean(selectedApp)||signingIn);
   home.hidden=recovering||showLogin||Boolean(selectedApp)||planRoute;
