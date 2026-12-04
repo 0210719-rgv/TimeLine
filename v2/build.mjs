@@ -1,4 +1,6 @@
-import {mkdir,copyFile,writeFile,readFile} from 'node:fs/promises';
+import {mkdir,copyFile,writeFile,readFile,mkdtemp,cp,rm} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const base=dirname(fileURLToPath(import.meta.url));
@@ -10,6 +12,18 @@ for(const name of ['index.html','style.css','app.mjs'])await copyFile(resolve(ba
 await writeFile(resolve(output,'orbit-logo.png'),Buffer.from((await readFile(resolve(base,'web/orbit-logo.base64'),'utf8')).trim(),'base64'));
 await copyFile(resolve(base,'src/api.mjs'),resolve(output,'api.mjs'));
 await writeFile(resolve(output,'config.mjs'),`export const configuration = ${JSON.stringify({url,key,accountsEnabled:process.env.ORBIT_ACCOUNTS_ENABLED==='1'})};\n`);
+if(process.env.ORBIT_ACCOUNTS_ENABLED==='1'){
+  const fieldSource=await mkdtemp(resolve(tmpdir(),'orbit-field-'));
+  const commit='8452ec78a3527c3183bf5754f0e144be11a67576';
+  try{
+    execFileSync('git',['clone','--branch','orbit-integration','--single-branch','https://github.com/0210719-rgv/dashboards.git',fieldSource],{stdio:'inherit'});
+    execFileSync('git',['checkout','--detach',commit],{cwd:fieldSource,stdio:'inherit'});
+    execFileSync('npm',['ci','--no-audit','--no-fund'],{cwd:fieldSource,stdio:'inherit'});
+    execFileSync('npm',['run','typecheck'],{cwd:fieldSource,stdio:'inherit'});
+    execFileSync('npm',['exec','--','vite','build','apps/web','--base=/field-app/'],{cwd:fieldSource,stdio:'inherit'});
+    await cp(resolve(fieldSource,'apps/web/dist'),resolve(output,'field-app'),{recursive:true});
+  }finally{await rm(fieldSource,{recursive:true,force:true});}
+}
 await writeFile(resolve(output,'_headers'),'/\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: SAMEORIGIN\n  Content-Security-Policy: default-src \'self\'; connect-src \'self\' '+url+'; script-src \'self\'; style-src \'self\'; style-src-attr \'unsafe-inline\'; frame-src \'self\'; frame-ancestors \'self\'; base-uri \'none\'; form-action \'self\'\n');
 
 /* Reuse the original roadmap interface with authenticated records supplied by the app. */
