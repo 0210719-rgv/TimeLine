@@ -232,7 +232,29 @@ for(const [label,path] of [['TimeLine','/timeline'],['Longevity','/longevity'],[
 $('.nav-links').append(navMenu);
 
 const contextPanel=text('section','');contextPanel.id='orbit-context';contextPanel.hidden=true;contextPanel.className='orbit-context';const contextTitle=text('h1','Orbit Context');const contextIntro=text('p','A private view of your existing TimeLine projects, decisions and references.');const contextStatus=text('p','');contextStatus.setAttribute('role','status');const contextSearch=document.createElement('input');contextSearch.type='search';contextSearch.placeholder='Search project context';contextSearch.setAttribute('aria-label','Search project context');const contextResults=text('div','');contextResults.className='orbit-grid';contextPanel.append(contextTitle,contextIntro,contextSearch,contextStatus,contextResults);accountPanel.after(contextPanel);
-function renderContext(){contextResults.replaceChildren();if(!signedIn||!timelineAccess){contextStatus.textContent='TimeLine access is required.';return;}const query=contextSearch.value.trim().toLowerCase();const allowed=['goals','ideas','resources','decisions','reviews'];const visible=rows.filter(row=>!row.archived&&allowed.includes(row.collection)&&[row.body?.title,row.body?.name,row.body?.summary,row.collection].some(value=>String(value??'').toLowerCase().includes(query)));contextStatus.textContent=visible.length+' context records from your workspace';for(const row of visible){const card=text('article','');card.className='app-card';card.dataset.app='timeline';card.append(text('p',row.collection),text('h2',row.body?.title||row.body?.name||'Untitled record'),text('p',row.body?.summary||''));const link=text('a','Open TimeLine');link.href=row.collection==='goals'?'/timeline?goal='+encodeURIComponent(row.document_id):'/timeline';link.dataset.route='';card.append(link);contextResults.append(card);}}
+function renderContext(){
+  contextResults.replaceChildren();
+  if(!signedIn||!timelineAccess){contextStatus.textContent='TimeLine access is required.';return;}
+  const query=contextSearch.value.trim().toLowerCase();
+  const allowed=['goals','ideas','resources','decisions','reviews'];
+  const records=rows.filter(row=>!row.archived&&allowed.includes(row.collection));
+  const items=[];
+  for(const row of records){
+    const body=row.body||{};
+    const href=row.collection==='goals'?'/timeline?goal='+encodeURIComponent(row.document_id):'/timeline';
+    items.push({kind:row.collection,title:body.title||body.name||'Untitled record',summary:body.summary||'',href});
+    if(row.collection==='goals'){
+      const add=(entry,kind,parent)=>{if(!entry||typeof entry!=='object'||entry.archived)return;const title=entry.title||entry.name||entry.label;if(typeof title!=='string'||!title.trim())return;items.push({kind,title,summary:[parent,entry.status,entry.targetDate||entry.dueDate||entry.date].filter(v=>typeof v==='string'&&v).join(' · '),href});};
+      for(const task of Array.isArray(body.tasks)?body.tasks:[])add(task,'task',body.title);
+      for(const milestone of Array.isArray(body.milestones)?body.milestones:[]){add(milestone,'milestone',body.title);for(const task of Array.isArray(milestone?.tasks)?milestone.tasks:[])add(task,'task',milestone.title||body.title);}
+    }
+  }
+  const visible=items.filter(item=>[item.title,item.summary,item.kind].some(value=>String(value??'').toLowerCase().includes(query)));
+  const taskCount=visible.filter(item=>item.kind==='task').length;
+  const milestoneCount=visible.filter(item=>item.kind==='milestone').length;
+  contextStatus.textContent=visible.length+' context items · '+taskCount+' tasks · '+milestoneCount+' milestones';
+  for(const item of visible){const card=text('article','');card.className='app-card';card.dataset.app='timeline';card.append(text('p',item.kind),text('h2',item.title),text('p',item.summary));const link=text('a','Open TimeLine');link.href=item.href;link.dataset.route='';card.append(link);contextResults.append(card);}
+}
 contextSearch.oninput=renderContext;
 
 
