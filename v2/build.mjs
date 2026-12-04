@@ -1,4 +1,4 @@
-import {mkdir,copyFile,writeFile} from 'node:fs/promises';
+import {mkdir,copyFile,writeFile,readFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const base=dirname(fileURLToPath(import.meta.url));
@@ -9,4 +9,76 @@ await mkdir(output,{recursive:true});
 for(const name of ['index.html','style.css','app.mjs'])await copyFile(resolve(base,'web',name),resolve(output,name));
 await copyFile(resolve(base,'src/api.mjs'),resolve(output,'api.mjs'));
 await writeFile(resolve(output,'config.mjs'),`export const configuration = ${JSON.stringify({url,key})};\n`);
-await writeFile(resolve(output,'_headers'),'/\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n  Content-Security-Policy: default-src \'self\'; connect-src \'self\' '+url+'; script-src \'self\'; style-src \'self\'; frame-ancestors \'none\'; base-uri \'none\'; form-action \'self\'\n');
+await writeFile(resolve(output,'_headers'),'/\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: SAMEORIGIN\n  Content-Security-Policy: default-src \'self\'; connect-src \'self\' '+url+'; script-src \'self\'; style-src \'self\'; style-src-attr \'unsafe-inline\'; frame-src \'self\'; frame-ancestors \'self\'; base-uri \'none\'; form-action \'self\'\n');
+
+/* Reuse the original roadmap interface with authenticated records supplied by the app. */
+const root=resolve(base,'..');
+const originalHtml=await readFile(resolve(root,'index.html'),'utf8');
+const roadmapHtml=originalHtml.replace('<title>TimeLine</title>','<title>TimeLine 2.0 Roadmap</title>');
+await writeFile(resolve(output,'roadmap.html'),roadmapHtml);
+await mkdir(resolve(output,'src'),{recursive:true});
+const assets=[...roadmapHtml.matchAll(/(?:href|src)="(src\/[^"]+\.(?:css|js))"/g)].map(match=>match[1]);
+for(const name of assets){
+  let source=await readFile(resolve(root,name),'utf8');
+  if(name==='src/app-v2.js'){
+    const start=source.indexOf('async function loadJson(');
+    const end=source.indexOf('function byId(',start);
+    if(start<0||end<0||!source.includes('init();'))throw Error('Legacy roadmap adapter needs updating');
+    source=source.slice(0,start)+`function loadData(rows){
+  const active=rows.filter(row=>!row.archived);
+  state.config=active.find(row=>row.collection==='config')?.body || {users:[],domains:[],bases:[],statuses:[],priorities:[]};
+  for(const name of ['goals','ideas','resources','decisions','reviews']){
+    state[name]=active.filter(row=>row.collection===name).map(row=>row.body);
+  }
+  state.goals.sort((a,b)=>(a.startDate||'').localeCompare(b.startDate||''));
+}
+function safeColor(value){return /^#[0-9a-f]{3,8}$/i.test(value||'')?value:'#64748b';}
+`+source.slice(end);
+    const init=source.indexOf('async function init()');
+    if(init<0)throw Error('Legacy roadmap initialization missing');
+    source=source.slice(0,init)+`let initialized=false;
+window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==parent||event.data?.type!=='timeline-data'||!Array.isArray(event.data.rows))return;
+  loadData(event.data.rows);
+  if(!initialized){
+    state.filters.domains=allDomainIds();
+    setupFilters();setupNavigation();
+    document.querySelector('.new-goal-button')?.addEventListener('click',()=>parent.postMessage({type:'timeline-new'},location.origin));
+    initialized=true;
+  }
+  closeDetail();renderWithScrollPreserved();
+});
+parent.postMessage({type:'timeline-ready'},location.origin);
+`;
+    source=source.replace("  wireMilestoneDetailItems();",`  const editButton=document.createElement('button');
+  editButton.type='button';editButton.textContent='Edit goal';
+  editButton.addEventListener('click',()=>parent.postMessage({type:'timeline-edit',id:goal.id},location.origin));
+  $('#detail-content').prepend(editButton);
+  wireMilestoneDetailItems();`);
+    for(const field of ['domain.id','domain.emoji','u.id','u.emoji','b.id','b.emoji','s','p','goal.id','item.goal.id','base.emoji',"goal.emoji || ''","base?.emoji || ''","idea.emoji || '💡'"]){
+      // Escape document-controlled template values in markup.
+      source=source.replaceAll('${'+field+'}','${escapeHtml('+field+')}');
+    }
+    source=source.replaceAll('${domain.color}','${safeColor(domain.color)}').replaceAll('${user.color}','${safeColor(user.color)}');
+    // Keep literal IDs in non-markup date keys.
+    source=source.replaceAll('${escapeHtml(goal.id)}::','${goal.id}::');
+  }
+  if(name==='src/month-icons-fix.js'){
+    const start=source.indexOf('const GOAL_FILES_FOR_ICONS');
+    const end=source.indexOf('function enhanceMonthItems()');
+    source=`const goalIconMap=new Map();
+window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==parent||event.data?.type!=='timeline-data')return;
+  goalIconMap.clear();
+  for(const row of event.data.rows||[])if(row.collection==='goals'&&!row.archived)goalIconMap.set(row.document_id,row.body.emoji||'•');
+  enhanceMonthItems();
+});
+`+source.slice(end);
+    source=source.replace('loadGoalIcons();','');
+  }
+  if(name==='src/domain-icon-normalizer.js'){
+    source=source.replace(/label\.innerHTML = `[\s\S]*?`;/,`const iconEl=document.createElement('span'); iconEl.className='domain-icon'; iconEl.setAttribute('aria-hidden','true'); iconEl.textContent=icon;
+const nameEl=document.createElement('span'); nameEl.className='domain-name'; nameEl.textContent=name; label.replaceChildren(iconEl,nameEl);`);
+  }
+  await writeFile(resolve(output,name),source);
+}
