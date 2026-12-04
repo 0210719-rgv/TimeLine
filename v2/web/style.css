@@ -2,3 +2,5 @@
 [hidden]{display:none!important}#recovery{max-width:400px}#forgot{margin-top:1rem}
 
 .password-field{display:flex;gap:.45rem;align-items:stretch}.password-field input{flex:1;min-width:0;width:100%}.password-toggle{flex:0 0 auto;min-width:4.5rem;background:#182234}
+
+.signed-in #auth-header{display:none}.signed-in main{max-width:none;padding:.35rem .65rem}.signed-in #status{font-size:.8rem;margin:.25rem 0}.workspace-bar{align-items:center;gap:.4rem;margin:.25rem 0 .5rem}.workspace-bar label{display:flex;align-items:center;gap:.4rem;font-size:.8rem}.workspace-bar button,.workspace-bar select{font-size:.8rem;padding:.45rem}.workspace-bar #switch-view{margin-left:auto}#roadmap{display:block;width:100%;height:calc(100dvh - 7rem);border:0;border-radius:.5rem;background:#020617}#record-manager{max-width:1100px;margin:auto}@media(max-width:600px){#roadmap{height:calc(100dvh - 9rem)}.workspace-bar #switch-view{margin-left:0}}
