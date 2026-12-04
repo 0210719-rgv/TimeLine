@@ -40,6 +40,14 @@ const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=val
 try {api=createApi({...configuration,storage:sessionStorage});status('Sign in to your private workspace.');} catch(e){status(e.message);login.hidden=true;}
 const recovery=$('#recovery'), forgot=$('#forgot');
 const home=$('#orbit-home'), orbitLogin=$('#orbit-login'), orbitLogout=$('#orbit-logout');
+const plans=$('#orbit-plans'), appInfo=$('#orbit-app-info');
+const catalog=[{id:'timeline',name:'TimeLine',description:'Plan projects, milestones and goals.'},{id:'longevity',name:'Longevity Research',description:'Research, journal and track your progress.'},{id:'field',name:'Field',description:'Organize ideas on an infinite canvas.'}];
+function renderPlans(){
+  const selected=new URLSearchParams(location.search).get('app');
+  const offers=[...catalog,{id:'all-apps',name:'All apps',description:'TimeLine, Longevity Research and Field.'}];
+  const grid=$('#plan-list');grid.replaceChildren();
+  for(const offer of offers){const card=text('article','');card.append(text('h3',offer.name),text('p',offer.description),text('p',offer.id===selected?'Selected plan · Coming soon':'Coming soon'));grid.append(card);}
+}
 let signedIn=false, signingIn=false;
 function navigate(path){
   history.pushState(null,'',path);
@@ -60,10 +68,17 @@ function renderHome(){
   }
 }
 function renderRoute(){
-  const timeline=location.pathname.replace(/\/$/,'')==='/timeline';
+  const route=location.pathname.replace(/\/$/,'');
+  const timeline=route==='/timeline';
+  const selectedApp=catalog.find(item=>route==='/'+item.id);
+  const planRoute=route==='/plans';
   const recovering=Boolean(recoveryToken);
-  const showLogin=!signedIn&&!recovering&&(timeline||signingIn);
-  home.hidden=recovering||showLogin||timeline;
+  const showLogin=!signedIn&&!recovering&&(Boolean(selectedApp)||signingIn);
+  home.hidden=recovering||showLogin||Boolean(selectedApp)||planRoute;
+  plans.hidden=recovering||showLogin||!planRoute;
+  appInfo.hidden=recovering||showLogin||!selectedApp||timeline;
+  if(!plans.hidden)renderPlans();
+  if(!appInfo.hidden){$('#app-info-title').textContent=selectedApp.name;$('#app-info-description').textContent=selectedApp.description;$('#app-info-plan').href='/plans?app='+selectedApp.id;}
   login.hidden=!showLogin;
   forgot.hidden=!showLogin;
   app.hidden=!(signedIn&&timeline&&!recovering);
