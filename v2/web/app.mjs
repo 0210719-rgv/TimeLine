@@ -5,6 +5,37 @@ const status = s=>$('#status').textContent=s;
 let api, rows=[], active=null, workspace=null, loadVersion=0;
 const login=$('#login'), app=$('#app'), dialog=$('#editor'), edit=$('#edit');
 const field=n=>edit.elements.namedItem(n);
+const roadmap=$('#roadmap'), manager=$('#record-manager'), switchView=$('#switch-view');
+function sendRoadmap(){
+  if(roadmap?.contentWindow && workspace && rows.some(row=>row.collection==='config'&&!row.archived)) roadmap.contentWindow.postMessage({type:'timeline-data',rows},location.origin);
+}
+function showRoadmap(){
+  if(!roadmap)return;
+  manager.hidden=true;roadmap.hidden=false;switchView.textContent='Manage records';
+  if(!roadmap.getAttribute('src'))roadmap.src='roadmap.html';
+  else sendRoadmap();
+}
+if(roadmap){
+  roadmap.addEventListener('load',sendRoadmap);
+  switchView.onclick=()=>{
+    if(roadmap.hidden)showRoadmap();
+    else{roadmap.hidden=true;manager.hidden=false;switchView.textContent='Back to timeline';}
+  };
+  window.addEventListener('message',event=>{
+    if(event.origin!==location.origin||event.source!==roadmap.contentWindow||!workspace)return;
+    const message=event.data;
+    if(message?.type==='timeline-ready')sendRoadmap();
+    if(message?.type==='timeline-edit'){
+      const row=rows.find(r=>r.collection==='goals'&&r.document_id===message.id&&!r.archived);
+      if(row)open(row);
+    }
+    if(message?.type==='timeline-new'){
+      const config=rows.find(r=>r.collection==='config')?.body;
+      const id=crypto.randomUUID(),year=new Date().getFullYear();
+      open({document_id:id,collection:'goals',revision:0,body:{id,title:'',summary:'',status:'planned',priority:'medium',periodLabel:String(year),domain:config?.domains?.[0]?.id||'',milestones:[],tasks:[],bases:[],ownerIds:[],participantIds:[]}});
+    }
+  });
+}
 const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=value??'';return el;};
 try {api=createApi(configuration);status('Sign in to your private workspace.');} catch(e){status(e.message);login.hidden=true;}
 const recovery=$('#recovery'), forgot=$('#forgot');
@@ -48,15 +79,15 @@ recovery.onsubmit=async e=>{
   catch(e){status(e.message);}
   finally{button.disabled=false;}
 };
-async function load(){if(!workspace)return;const v=++loadVersion;const next=await api.documents(workspace);if(v!==loadVersion)return;rows=next;render();status(`${rows.length} records loaded from Supabase`);}
+async function load(){if(!workspace)return;const v=++loadVersion;const next=await api.documents(workspace);if(v!==loadVersion)return;rows=next;render();sendRoadmap();status(`${rows.length} records loaded from Supabase`);}
 function render(){const root=$('#records');root.replaceChildren();const q=$('#search').value.toLowerCase();const list=rows.filter(r=>r.collection===$('#collection').value&&(!r.archived||$('#archived').checked)&&JSON.stringify(r.body).toLowerCase().includes(q)).sort((a,b)=>(a.body.targetDate||'9999').localeCompare(b.body.targetDate||'9999'));for(const r of list){const card=document.createElement('article');card.append(text('h3',r.body.title||r.document_id),text('p',r.body.summary),text('p',[r.body.status,r.body.targetDate,r.archived?'Archived':null].filter(Boolean).join(' · ')));if(r.collection==='goals')card.append(text('p',`${r.body.milestones?.length||0} milestones · ${r.body.tasks?.length||0} tasks`));const button=text('button','Open');button.onclick=()=>open(r);card.append(button);root.append(card);}if(!list.length)root.append(text('p','No records in this collection.'));}
 function syncFields(){field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
 function open(row){active=structuredClone(row);syncFields();$('#archive').hidden=!row.revision;$('#archive').textContent=row.archived?'Restore':'Archive';$('#edit-error').textContent='';dialog.showModal();}
-function logout(){api.signOut();++loadVersion;rows=[];workspace=null;active=null;if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;login.hidden=false;login.reset();status('Signed out.');}
-login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button[type=submit]')||login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;finishCredentialForm(login);app.hidden=false;await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};
+function logout(){api.signOut();++loadVersion;rows=[];workspace=null;active=null;if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();status('Signed out.');}
+login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button[type=submit]')||login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;finishCredentialForm(login);app.hidden=false;document.body.classList.add('signed-in');showRoadmap();await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};
 const loginObserver=new MutationObserver(()=>{forgot.hidden=login.hidden;});
 loginObserver.observe(login,{attributes:true,attributeFilter:['hidden']});
-$('#logout').onclick=logout;$('#refresh').onclick=()=>load().catch(e=>status(e.message));$('#workspace').onchange=()=>{workspace=$('#workspace').value;rows=[];render();load().catch(e=>status(e.message));};for(const id of ['collection','search','archived'])$('#'+id).oninput=render;
+$('#logout').onclick=logout;$('#refresh').onclick=()=>load().catch(e=>status(e.message));$('#workspace').onchange=()=>{workspace=$('#workspace').value;rows=[];if(roadmap)roadmap.src='roadmap.html';render();load().catch(e=>status(e.message));};for(const id of ['collection','search','archived'])$('#'+id).oninput=render;
 $('#new').onclick=()=>{const id=crypto.randomUUID();open({document_id:id,collection:$('#collection').value,revision:0,body:{id,title:'',summary:'',status:'planned'}});};
 $('#cancel').onclick=()=>dialog.close();$('#apply-json').onclick=()=>{try{const body=JSON.parse(field('json').value);if(!body||Array.isArray(body)||body.id!==active.document_id)throw Error('Document ID must not change');active.body=body;syncFields();$('#edit-error').textContent='';}catch(e){$('#edit-error').textContent=e.message;}};
 async function save(archive){const buttons=[...edit.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);try{const body={...active.body,title:field('title').value.trim(),summary:field('summary').value,status:field('status').value,targetDate:field('targetDate').value||null};if(!body.title)throw Error('Title is required');await api.save(workspace,{...active,body,archived:archive});dialog.close();await load();}catch(e){$('#edit-error').textContent=e.message;status(e.message);}finally{buttons.forEach(b=>b.disabled=false);}}
