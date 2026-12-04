@@ -28,8 +28,16 @@ export function createApi({url,key,transport=fetch,storage=null}) {
   }
   return {
     async signIn(email,password) { clear();const version=generation;const result=await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password},auth:false});if(version!==generation)throw Error('Session changed');remember(result);return result.user; },
+    async signUp(email,password,redirectTo){await request('/auth/v1/signup?redirect_to='+encodeURIComponent(redirectTo),{method:'POST',body:{email,password},auth:false});},
+    async getCatalog(){const [apps,plans,planApps]=await Promise.all([
+      request('/rest/v1/orbit_apps?select=id,name,description,route,available&order=id',{auth:false}),
+      request('/rest/v1/orbit_plans?select=id,name,available&order=id',{auth:false}),
+      request('/rest/v1/orbit_plan_apps?select=plan_id,app_id',{auth:false})
+    ]);return {apps,plans,planApps};},
+    hasAppAccess(app){return request('/rest/v1/rpc/orbit_has_access',{method:'POST',body:{app}});},
+    ensureWorkspace(){return request('/rest/v1/rpc/ensure_orbit_workspace',{method:'POST',body:{}});},
     async restoreSession(){try{refreshToken=JSON.parse(storage?.getItem(storageKey)||'null')?.refreshToken||null;}catch{clear();}if(!refreshToken)return false;await refresh();return true;},
-    async recoverPassword(email) { await request('/auth/v1/recover',{method:'POST',body:{email},auth:false}); },
+    async recoverPassword(email,redirectTo) { await request('/auth/v1/recover'+(redirectTo?'?redirect_to='+encodeURIComponent(redirectTo):''),{method:'POST',body:{email},auth:false}); },
     async resetPassword(accessToken,password) {
       if (!accessToken) throw Error('Open a fresh password recovery link.');
       clear();token=accessToken;expiresAt=Date.now()+60000;
