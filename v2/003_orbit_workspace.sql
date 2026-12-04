@@ -5,6 +5,7 @@ returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   caller uuid := auth.uid();
   workspace uuid;
+  config jsonb := '{"users":[],"domains":[],"bases":[],"statuses":[],"priorities":[]}'::jsonb;
 begin
   if caller is null or not exists (
     select 1 from auth.users where id = caller and email_confirmed_at is not null
@@ -18,8 +19,10 @@ begin
   if workspace is not null then return workspace; end if;
   insert into public.workspaces(name) values ('Personal workspace') returning id into workspace;
   insert into public.workspace_members(workspace_id,user_id,role) values (workspace,caller,'owner');
-  perform public.save_timeline_document(workspace,'config','config',
-    '{"users":[],"domains":[],"bases":[],"statuses":[],"priorities":[]}'::jsonb,0,false);
+  insert into public.timeline_documents(workspace_id,collection,document_id,body)
+    values(workspace,'config','config',config);
+  insert into public.timeline_document_history(workspace_id,collection,document_id,revision,body,archived,actor_id)
+    values(workspace,'config','config',1,config,false,caller);
   return workspace;
 end;
 $$;
