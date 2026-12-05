@@ -227,8 +227,44 @@ function renderAccount(){
 }
 async function loadAccount(){if(!signedIn||accountLoading)return;const generation=++accountGeneration;accountLoading=true;accountRefresh.disabled=true;accountStatus.textContent='Loading account…';try{const [person,grants,...access]=await Promise.all([api.account(),api.accessGrants(),...['timeline','field','longevity'].map(id=>api.hasAppAccess(id))]);if(generation!==accountGeneration||!signedIn)return;accountData={email:person.email,grants};const previouslyTimeline=timelineAccess;[timelineAccess,fieldAccess,longevityAccess]=access;if(!timelineAccess){rows=[];active=null;++loadVersion;if(dialog.open)dialog.close();$('#records').replaceChildren();roadmap?.removeAttribute('src');}else if(!previouslyTimeline){await load();if(generation!==accountGeneration||!signedIn)return;}if(!fieldAccess)closeField();if(!longevityAccess)clearJournal();renderAccount();accountStatus.textContent='Access verified. Billing and checkout are not enabled.';}catch{if(generation===accountGeneration&&signedIn)accountStatus.textContent='Account details unavailable. Please refresh.';}finally{if(generation===accountGeneration){accountLoading=false;accountRefresh.disabled=false;}}}
 accountRefresh.onclick=loadAccount;
+// Integration requests are drafts only. They never authorize third-party access.
+const integrationsPanel=text('section','');integrationsPanel.id='orbit-integrations';integrationsPanel.className='orbit-context';integrationsPanel.hidden=true;
+const integrationsGrid=text('div','');integrationsGrid.className='orbit-grid';
+const integrationsStatus=text('p','No external services are connected.');integrationsStatus.setAttribute('role','status');
+integrationsPanel.append(text('h1','Orbit Integrations'),text('p','Choose the information you want to connect. Each service requires its own authorization; changes here do not grant access.'),integrationsStatus,integrationsGrid);
+accountPanel.after(integrationsPanel);
+const integrationProviders=[
+  {id:'slack',name:'Slack',icon:'S',description:'Project discussions and decisions.',permissions:['Selected channels: read messages','Selected channels: read thread replies']},
+  {id:'github',name:'GitHub',icon:'GH',description:'Repository activity, issues and pull requests.',permissions:['Selected repositories: read metadata','Selected repositories: read issues and pull requests']},
+  {id:'email',name:'Email',icon:'@',description:'Find relevant correspondence and follow-ups.',permissions:['Selected folders or labels: read messages']},
+  {id:'calendar',name:'Calendar',icon:'◷',description:'Upcoming commitments and project deadlines.',permissions:['Selected calendars: read events','Selected calendars: read availability']}
+];
+const integrationSelections=new Map();
+function renderIntegrations(){
+  integrationsGrid.replaceChildren();
+  if(!signedIn)return;
+  for(const provider of integrationProviders){
+    const card=text('article','');card.className='app-card';card.dataset.app=provider.id;
+    const heading=text('div','');heading.className='app-card-header';
+    const icon=text('span',provider.icon);icon.className='app-icon';icon.setAttribute('aria-hidden','true');
+    heading.append(icon,text('h2',provider.name));
+    const badge=text('p','Not connected');badge.className='orbit-muted';
+    card.append(heading,badge,text('p',provider.description),text('h3','Proposed read permissions'));
+    for(const permission of provider.permissions){
+      const label=document.createElement('label');label.style.display='flex';label.style.alignItems='center';label.style.gap='.65rem';
+      const box=document.createElement('input');box.type='checkbox';box.checked=integrationSelections.get(provider.id)?.has(permission)||false;const span=text('span',permission);
+      box.onchange=()=>{const selected=integrationSelections.get(provider.id)||new Set();if(box.checked)selected.add(permission);else selected.delete(permission);integrationSelections.set(provider.id,selected);updateIntegrationStatus();};
+      label.append(box,span);card.append(label);
+    }
+    card.append(text('p','Authorization pending · no write permissions'));
+    integrationsGrid.append(card);
+  }
+  updateIntegrationStatus();
+}
+function updateIntegrationStatus(){const count=[...integrationSelections.values()].reduce((sum,set)=>sum+set.size,0);integrationsStatus.textContent=count?count+' proposed permissions selected · draft only; no external access granted.':'No external services are connected. Select proposed read permissions to plan authorization.';}
+function clearIntegrationDraft(){integrationSelections.clear();integrationsGrid.replaceChildren();integrationsStatus.textContent='No external services are connected.';}
 const navMenu=document.createElement('details');navMenu.className='orbit-switcher';const navSummary=text('summary','Apps');navMenu.append(navSummary);const navItems=text('div','');navItems.className='orbit-switcher-items';navMenu.append(navItems);
-for(const [label,path] of [['TimeLine','/timeline'],['Longevity','/longevity'],['Field','/field'],['Context','/context'],['My account','/account']]){const link=text('a',label);link.href=path;link.dataset.route='';link.onclick=()=>{navMenu.open=false;};navItems.append(link);}
+for(const [label,path] of [['TimeLine','/timeline'],['Longevity','/longevity'],['Field','/field'],['Context','/context'],['Integrations','/integrations'],['My account','/account']]){const link=text('a',label);link.href=path;link.dataset.route='';link.onclick=()=>{navMenu.open=false;};navItems.append(link);}
 $('.nav-links').append(navMenu);
 
 const contextPanel=text('section','');contextPanel.id='orbit-context';contextPanel.hidden=true;contextPanel.className='orbit-context';const contextTitle=text('h1','Orbit Context');const contextIntro=text('p','A private view of your existing TimeLine projects, decisions and references.');const contextStatus=text('p','');contextStatus.setAttribute('role','status');const contextSearch=document.createElement('input');contextSearch.type='search';contextSearch.placeholder='Search project context';contextSearch.setAttribute('aria-label','Search project context');const contextResults=text('div','');contextResults.className='orbit-grid';contextPanel.append(contextTitle,contextIntro,contextSearch,contextStatus,contextResults);accountPanel.after(contextPanel);
@@ -303,13 +339,14 @@ function renderRoute(){
   const selectedApp=catalog.find(item=>route==='/'+item.id);
   const planRoute=route==='/plans';
   const accountRoute=route==='/account';
-  const contextRoute=route==='/context';
+  const contextRoute=route==='/context';const integrationsRoute=route==='/integrations';
   for(const link of document.querySelectorAll('.nav-links a')){
     if(link.getAttribute('href')===(route||'/'))link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
   }
   const recovering=Boolean(recoveryToken);
-  const showLogin=!signedIn&&!recovering&&(Boolean(selectedApp)||accountRoute||contextRoute||signingIn||registering);
-  home.hidden=recovering||showLogin||Boolean(selectedApp)||planRoute||accountRoute||contextRoute;
+  const showLogin=!signedIn&&!recovering&&(Boolean(selectedApp)||accountRoute||contextRoute||integrationsRoute||signingIn||registering);
+  home.hidden=recovering||showLogin||Boolean(selectedApp)||planRoute||accountRoute||contextRoute||integrationsRoute;
+  integrationsPanel.hidden=!(integrationsRoute&&signedIn&&!recovering);if(!integrationsPanel.hidden)renderIntegrations();
   contextPanel.hidden=!(contextRoute&&signedIn&&!recovering);if(!contextPanel.hidden)renderContext();
   accountPanel.hidden=!(accountRoute&&signedIn&&!recovering);if(!accountPanel.hidden){renderAccount();if(!accountData&&!accountLoading)loadAccount();}
   plans.hidden=recovering||showLogin||!planRoute;
@@ -400,7 +437,7 @@ async function load(){contextVersion++;contextRemote=null;contextRefresh.disable
 function render(){const root=$('#records');root.replaceChildren();const q=$('#search').value.toLowerCase();const list=rows.filter(r=>r.collection===$('#collection').value&&(!r.archived||$('#archived').checked)&&JSON.stringify(r.body).toLowerCase().includes(q)).sort((a,b)=>(a.body.targetDate||'9999').localeCompare(b.body.targetDate||'9999'));for(const r of list){const card=document.createElement('article');card.append(text('h3',r.body.title||r.document_id),text('p',r.body.summary),text('p',[r.body.status,r.body.targetDate,r.archived?'Archived':null].filter(Boolean).join(' · ')));if(r.collection==='goals')card.append(text('p',`${r.body.milestones?.length||0} milestones · ${r.body.tasks?.length||0} tasks`));const button=text('button','Open');button.onclick=()=>open(r);card.append(button);root.append(card);}if(!list.length)root.append(text('p','No records in this collection.'));}
 function syncFields(){field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
 function open(row){active=structuredClone(row);syncFields();$('#archive').hidden=!row.revision;$('#archive').textContent=row.archived?'Restore':'Archive';$('#edit-error').textContent='';dialog.showModal();}
-function logout(){contextVersion++;contextRemote=null;contextRefresh.disabled=false;contextKind.value='all';contextSearch.value='';contextResults.replaceChildren();contextStatus.textContent='';clearAccount();api.signOut();++loadVersion;rows=[];workspace=null;active=null;timelineAccess=false;fieldAccess=false;longevityAccess=false;closeField();clearJournal();if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
+function logout(){clearIntegrationDraft();contextVersion++;contextRemote=null;contextRefresh.disabled=false;contextKind.value='all';contextSearch.value='';contextResults.replaceChildren();contextStatus.textContent='';clearAccount();api.signOut();++loadVersion;rows=[];workspace=null;active=null;timelineAccess=false;fieldAccess=false;longevityAccess=false;closeField();clearJournal();if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
 login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button[type=submit]')||login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;finishCredentialForm(login);app.hidden=false;document.body.classList.add('signed-in');showRoadmap();await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};
 const loginObserver=new MutationObserver(()=>{forgot.hidden=login.hidden;});
 loginObserver.observe(login,{attributes:true,attributeFilter:['hidden']});
