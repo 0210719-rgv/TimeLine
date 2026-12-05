@@ -1,3 +1,31 @@
+// Read-only context projection. No wellness data, tokens, or arbitrary document bodies.
+export function projectContext(rows,{query='',kind='all'}={}) {
+  const allowed=new Set(['goals','ideas','resources','decisions','reviews']);
+  const items=[];
+  const string=v=>typeof v==='string'?v:'';
+  for(const row of Array.isArray(rows)?rows:[]){
+    if(!row||row.archived||!allowed.has(row.collection))continue;
+    const body=row.body||{};
+    const href=row.collection==='goals'?'/timeline?goal='+encodeURIComponent(row.document_id):'/timeline';
+    items.push({kind:row.collection,title:string(body.title)||string(body.name)||'Untitled record',summary:string(body.summary),href});
+    if(row.collection!=='goals')continue;
+    const add=(entry,kind,parent)=>{
+      if(!entry||typeof entry!=='object'||entry.archived)return;
+      const title=string(entry.title)||string(entry.name)||string(entry.label);
+      if(!title.trim())return;
+      items.push({kind,title,summary:[parent,entry.status,entry.targetDate||entry.dueDate||entry.date].map(string).filter(Boolean).join(' · '),href});
+    };
+    for(const task of Array.isArray(body.tasks)?body.tasks:[])add(task,'task',body.title);
+    for(const milestone of Array.isArray(body.milestones)?body.milestones:[]){
+      if(!milestone||milestone.archived)continue;
+      add(milestone,'milestone',body.title);
+      for(const task of Array.isArray(milestone.tasks)?milestone.tasks:[])add(task,'task',milestone.title||body.title);
+    }
+  }
+  const q=string(query).trim().toLowerCase();
+  return items.filter(item=>(kind==='all'||item.kind===kind)&&[item.title,item.summary,item.kind].some(v=>v.toLowerCase().includes(q)));
+}
+
 export function createApi({url,key,transport=fetch,storage=null}) {
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url) || typeof key !== 'string' || !key.startsWith('sb_publishable_')) throw Error('A Supabase project URL and publishable key are required');
   let token = null, refreshToken=null, expiresAt=0, pendingRefresh=null, generation=0;
@@ -53,6 +81,20 @@ export function createApi({url,key,transport=fetch,storage=null}) {
     async documents(workspace){
       const filter=encodeURIComponent(workspace); let rows=[];
       for(let offset=0;;offset+=500){const batch=await request(`/rest/v1/timeline_documents?workspace_id=eq.${filter}&select=collection,document_id,body,revision,archived&order=collection,document_id&limit=500&offset=${offset}`); rows.push(...batch); if(batch.length<500)return rows;}
+    },
+    async context(workspace,options={}){
+      const version=generation;
+      if(!await request('/rest/v1/rpc/orbit_has_access',{method:'POST',body:{app:'timeline'}}))throw Error('TimeLine access is required');
+      if(version!==generation)throw Error('Session changed');
+      const memberships=await request('/rest/v1/workspaces?select=id');
+      if(version!==generation||!memberships.some(w=>w.id===workspace))throw Error('Workspace access is required');
+      const filter=encodeURIComponent(workspace), rows=[];
+      for(let offset=0;;offset+=500){
+        const batch=await request('/rest/v1/timeline_documents?workspace_id=eq.'+filter+'&archived=eq.false&collection=in.(goals,ideas,resources,decisions,reviews)&select=collection,document_id,body,archived&order=collection,document_id&limit=500&offset='+offset);
+        if(version!==generation)throw Error('Session changed');
+        rows.push(...batch);if(batch.length<500)break;
+      }
+      return projectContext(rows,options);
     },
     save(workspace,row){return request('/rest/v1/rpc/save_timeline_document',{method:'POST',body:{w:workspace,c:row.collection,d:row.document_id,payload:row.body,expected_revision:row.revision??0,archive_document:row.archived??false}});}
   };
