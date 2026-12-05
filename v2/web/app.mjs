@@ -1,4 +1,4 @@
-import {createApi} from './api.mjs';
+import {createApi,projectContext} from './api.mjs';
 import {configuration} from './config.mjs';
 const $ = s=>document.querySelector(s);
 const status = s=>$('#status').textContent=s;
@@ -232,29 +232,30 @@ for(const [label,path] of [['TimeLine','/timeline'],['Longevity','/longevity'],[
 $('.nav-links').append(navMenu);
 
 const contextPanel=text('section','');contextPanel.id='orbit-context';contextPanel.hidden=true;contextPanel.className='orbit-context';const contextTitle=text('h1','Orbit Context');const contextIntro=text('p','A private view of your existing TimeLine projects, decisions and references.');const contextStatus=text('p','');contextStatus.setAttribute('role','status');const contextSearch=document.createElement('input');contextSearch.type='search';contextSearch.placeholder='Search project context';contextSearch.setAttribute('aria-label','Search project context');const contextResults=text('div','');contextResults.className='orbit-grid';contextPanel.append(contextTitle,contextIntro,contextSearch,contextStatus,contextResults);accountPanel.after(contextPanel);
+const contextKind=document.createElement('select');contextKind.setAttribute('aria-label','Context type');
+for(const [id,label] of [['all','All context'],['goals','Goals'],['task','Tasks'],['milestone','Milestones'],['ideas','Ideas'],['resources','Resources'],['decisions','Decisions'],['reviews','Reviews']]){const option=text('option',label);option.value=id;contextKind.append(option);}
+const contextRefresh=text('button','Refresh context');contextRefresh.type='button';
+contextSearch.after(contextKind,contextRefresh);
+let contextRemote=null,contextVersion=0;
 function renderContext(){
   contextResults.replaceChildren();
   if(!signedIn||!timelineAccess){contextStatus.textContent='TimeLine access is required.';return;}
-  const query=contextSearch.value.trim().toLowerCase();
-  const allowed=['goals','ideas','resources','decisions','reviews'];
-  const records=rows.filter(row=>!row.archived&&allowed.includes(row.collection));
-  const items=[];
-  for(const row of records){
-    const body=row.body||{};
-    const href=row.collection==='goals'?'/timeline?goal='+encodeURIComponent(row.document_id):'/timeline';
-    items.push({kind:row.collection,title:body.title||body.name||'Untitled record',summary:body.summary||'',href});
-    if(row.collection==='goals'){
-      const add=(entry,kind,parent)=>{if(!entry||typeof entry!=='object'||entry.archived)return;const title=entry.title||entry.name||entry.label;if(typeof title!=='string'||!title.trim())return;items.push({kind,title,summary:[parent,entry.status,entry.targetDate||entry.dueDate||entry.date].filter(v=>typeof v==='string'&&v).join(' · '),href});};
-      for(const task of Array.isArray(body.tasks)?body.tasks:[])add(task,'task',body.title);
-      for(const milestone of Array.isArray(body.milestones)?body.milestones:[]){add(milestone,'milestone',body.title);for(const task of Array.isArray(milestone?.tasks)?milestone.tasks:[])add(task,'task',milestone.title||body.title);}
-    }
-  }
-  const visible=items.filter(item=>[item.title,item.summary,item.kind].some(value=>String(value??'').toLowerCase().includes(query)));
+  const query=contextSearch.value.trim().toLowerCase(),kind=contextKind.value;
+  const items=contextRemote?.workspace===workspace?contextRemote.items:projectContext(rows);
+  const visible=items.filter(item=>(kind==='all'||item.kind===kind)&&[item.title,item.summary,item.kind].some(value=>String(value??'').toLowerCase().includes(query)));
   const taskCount=visible.filter(item=>item.kind==='task').length;
   const milestoneCount=visible.filter(item=>item.kind==='milestone').length;
   contextStatus.textContent=visible.length+' context items · '+taskCount+' tasks · '+milestoneCount+' milestones';
   for(const item of visible){const card=text('article','');card.className='app-card';card.dataset.app='timeline';card.append(text('p',item.kind),text('h2',item.title),text('p',item.summary));const link=text('a','Open TimeLine');link.href=item.href;link.dataset.route='';card.append(link);contextResults.append(card);}
 }
+contextKind.onchange=renderContext;
+contextRefresh.onclick=async()=>{
+  if(!signedIn||!timelineAccess||!workspace)return;
+  const current=workspace,version=++contextVersion;contextRefresh.disabled=true;contextStatus.textContent='Refreshing context…';
+  try{const items=await api.context(current);if(version!==contextVersion||!signedIn||current!==workspace)return;contextRemote={workspace:current,items};renderContext();}
+  catch{if(version===contextVersion&&signedIn&&current===workspace){contextStatus.textContent='Unable to refresh context. Try again.';}}
+  finally{if(version===contextVersion)contextRefresh.disabled=false;}
+};
 contextSearch.oninput=renderContext;
 
 
@@ -395,11 +396,11 @@ recovery.onsubmit=async e=>{
   catch(e){status(e.message);}
   finally{button.disabled=false;}
 };
-async function load(){if(!workspace)return;const v=++loadVersion;const next=await api.documents(workspace);if(v!==loadVersion)return;rows=next;render();sendRoadmap();renderHome();status(`${rows.length} records loaded from Supabase`);}
+async function load(){contextVersion++;contextRemote=null;contextRefresh.disabled=false;if(!workspace)return;const v=++loadVersion;const next=await api.documents(workspace);if(v!==loadVersion)return;rows=next;render();sendRoadmap();renderHome();status(`${rows.length} records loaded from Supabase`);}
 function render(){const root=$('#records');root.replaceChildren();const q=$('#search').value.toLowerCase();const list=rows.filter(r=>r.collection===$('#collection').value&&(!r.archived||$('#archived').checked)&&JSON.stringify(r.body).toLowerCase().includes(q)).sort((a,b)=>(a.body.targetDate||'9999').localeCompare(b.body.targetDate||'9999'));for(const r of list){const card=document.createElement('article');card.append(text('h3',r.body.title||r.document_id),text('p',r.body.summary),text('p',[r.body.status,r.body.targetDate,r.archived?'Archived':null].filter(Boolean).join(' · ')));if(r.collection==='goals')card.append(text('p',`${r.body.milestones?.length||0} milestones · ${r.body.tasks?.length||0} tasks`));const button=text('button','Open');button.onclick=()=>open(r);card.append(button);root.append(card);}if(!list.length)root.append(text('p','No records in this collection.'));}
 function syncFields(){field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
 function open(row){active=structuredClone(row);syncFields();$('#archive').hidden=!row.revision;$('#archive').textContent=row.archived?'Restore':'Archive';$('#edit-error').textContent='';dialog.showModal();}
-function logout(){contextSearch.value='';contextResults.replaceChildren();contextStatus.textContent='';clearAccount();api.signOut();++loadVersion;rows=[];workspace=null;active=null;timelineAccess=false;fieldAccess=false;longevityAccess=false;closeField();clearJournal();if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
+function logout(){contextVersion++;contextRemote=null;contextRefresh.disabled=false;contextKind.value='all';contextSearch.value='';contextResults.replaceChildren();contextStatus.textContent='';clearAccount();api.signOut();++loadVersion;rows=[];workspace=null;active=null;timelineAccess=false;fieldAccess=false;longevityAccess=false;closeField();clearJournal();if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
 login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button[type=submit]')||login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;finishCredentialForm(login);app.hidden=false;document.body.classList.add('signed-in');showRoadmap();await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};
 const loginObserver=new MutationObserver(()=>{forgot.hidden=login.hidden;});
 loginObserver.observe(login,{attributes:true,attributeFilter:['hidden']});
