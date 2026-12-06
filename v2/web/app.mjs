@@ -297,6 +297,61 @@ const integrationProviders=[
   {id:'calendar',name:'Calendar',icon:'◷',description:'Upcoming commitments and project deadlines.',permissions:['Selected calendars: read events','Selected calendars: read availability']}
 ];
 const integrationSelections=new Map();
+function githubReader(card) {
+  const form = document.createElement('form');
+  const repository = document.createElement('input');
+  repository.placeholder = 'owner/repository';
+  repository.required = true;
+  repository.autocapitalize = 'none';
+  const repoLabel = text('label', 'Repository');
+  repoLabel.append(repository);
+  const token = document.createElement('input');
+  token.type = 'password';
+  token.autocomplete = 'off';
+  const tokenLabel = text('label', 'Fine-grained token (private repositories only)');
+  tokenLabel.append(token);
+  const submit = text('button', 'Read open issues and pull requests');
+  submit.type = 'submit';
+  const status = text('p', '');
+  status.setAttribute('role','status');
+  const list = text('ul','');
+  form.append(repoLabel,tokenLabel,submit);
+  card.append(text('p','For private repositories, grant read access to Issues and Pull requests for the selected repository. The token is used for this request only.'), form,status,list);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (!signedIn || submit.disabled) return;
+    list.replaceChildren();
+    const repo = repository.value.trim();
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || repo.split('/').some(part => part === '.' || part === '..')) {
+      status.textContent = 'Enter a repository as owner/name.';
+      return;
+    }
+    const headers = {Accept:'application/vnd.github+json'};
+    if (token.value) {
+      if (!token.value.trim().startsWith('github_pat_')) {
+        status.textContent = 'Use a fine-grained GitHub token.';
+        return;
+      }
+      headers.Authorization = 'Bearer ' + token.value.trim();
+    }
+    token.value = '';
+    submit.disabled = true;
+    status.textContent = 'Reading GitHub…';
+    try {
+      const response = await fetch('https://api.github.com/repos/' + repo + '/issues?state=open&per_page=50&sort=updated', {headers,redirect:'error',cache:'no-store',credentials:'omit'});
+      if (!response.ok) throw Error(response.status === 404 ? 'Check the repository name and access.' : 'GitHub returned ' + response.status + '. Check permissions or try again later.');
+      const rows = await response.json();
+      if (!card.isConnected || !signedIn) return;
+      for (const row of rows) {
+        const link = text('a',(row.pull_request ? 'PR' : 'Issue') + ' #' + row.number + ' · ' + row.title);
+        link.href = 'https://github.com/' + repo + (row.pull_request ? '/pull/' : '/issues/') + Number(row.number);
+        const item = text('li',''); item.append(link); list.append(item);
+      }
+      status.textContent = rows.length ? 'Showing ' + rows.length + ' recently updated open items.' : 'No open issues or pull requests.';
+    } catch (error) {status.textContent = error.message;}
+    finally {delete headers.Authorization; submit.disabled = false;}
+  };
+}
 function renderIntegrations(){
   integrationsGrid.replaceChildren();
   if(!signedIn)return;
@@ -305,6 +360,7 @@ function renderIntegrations(){
     const heading=text('div','');heading.className='app-card-header';
     const icon=text('span',provider.icon);icon.className='app-icon';icon.setAttribute('aria-hidden','true');
     heading.append(icon,text('h2',provider.name));
+    if(provider.id==='github'){card.append(heading);githubReader(card);integrationsGrid.append(card);continue;}
     const badge=text('p','Not connected');badge.className='orbit-muted';
     card.append(heading,badge,text('p',provider.description),text('h3','Proposed read permissions'));
     for(const permission of provider.permissions){
@@ -318,7 +374,7 @@ function renderIntegrations(){
   }
   updateIntegrationStatus();
 }
-function updateIntegrationStatus(){const count=[...integrationSelections.values()].reduce((sum,set)=>sum+set.size,0);integrationsStatus.textContent=count?count+' proposed permissions selected · draft only; no external access granted.':'No external services are connected. Select proposed read permissions to plan authorization.';}
+function updateIntegrationStatus(){const count=[...integrationSelections.values()].reduce((sum,set)=>sum+set.size,0);integrationsStatus.textContent=count?count+' proposed permissions selected · draft only; no external access granted.':'GitHub supports on-demand reads. Select proposed permissions for other services.';}
 function clearIntegrationDraft(){integrationSelections.clear();integrationsGrid.replaceChildren();integrationsStatus.textContent='No external services are connected.';}
 const navMenu=document.createElement('details');navMenu.className='orbit-switcher';const navSummary=text('summary','Apps');navMenu.append(navSummary);const navItems=text('div','');navItems.className='orbit-switcher-items';navMenu.append(navItems);
 for(const [label,path] of [['TimeLine','/timeline'],['Longevity','/longevity'],['Field','/field'],['Context','/context'],['Integrations','/integrations'],['My account','/account']]){const link=text('a',label);link.href=path;link.dataset.route='';link.onclick=()=>{navMenu.open=false;};navItems.append(link);}
