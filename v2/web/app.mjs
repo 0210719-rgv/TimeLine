@@ -182,16 +182,73 @@ const journalView=text('section','');journalView.className='longevity-view';cons
 const journalComposer=text('div','');journalComposer.className='longevity-composer';journalInput.rows=4;journalInput.placeholder='What would you like to remember today?';journalComposer.append(journalForm);journalSave.classList.add('longevity-primary');journalCancel.classList.add('longevity-secondary');journalStatus.classList.add('longevity-status');journalList.classList.add('longevity-list');journalView.append(journalTop,journalComposer,journalStatus,journalSearch,journalList);
 const dataView=text('section','');dataView.className='longevity-view longevity-data';const dataIntro=text('p','Your existing app and backup files are unchanged. Transfer only records you choose.');dataView.append(text('h2','Your data'),dataIntro,journalBackup,trackerMigration,journalLegacy);journalLegacy.classList.add('longevity-legacy-link');
 trackerPanel.className='longevity-view';trackerSave.classList.add('longevity-primary');trackerReload.classList.add('longevity-secondary');trackerReload.textContent='Refresh';trackerStatus.classList.add('longevity-status');
-const longevityViews={overview,journal:journalView,records:trackerPanel,data:dataView};let activeLongevityView='overview';const longevityTabButtons={};
+const inventory = text('section', '');
+const inventoryList = text('div', '');
+const inventoryStatus = text('p', '');
+inventoryStatus.setAttribute('role','status');
+const inventoryFile = document.createElement('input');
+inventoryFile.type = 'file';
+inventoryFile.accept = '.json,application/json';
+const inventoryLabel = text('label','Import measurement-map.json ');
+inventoryLabel.append(inventoryFile);
+inventory.append(text('h2','Measurement inventory'), inventoryLabel, inventoryStatus, inventoryList);
+
+function renderInventory(rows) {
+  inventoryList.replaceChildren();
+  const items = rows.filter(row => row.body?.kind === 'measurement-map-item' && !row.archived);
+  inventoryList.append(text('p',items.length + ' inventory items'));
+  for (const {body} of items) {
+    const item = body.item;
+    const card = text('details','');
+    card.append(text('summary',item.name + ' · ' + item.status));
+    for (const key of ['category','priority','measures','use','comparison','frequency','notes']) {
+      if (item[key]) card.append(text('p',key + ' — ' + item[key]));
+    }
+    const photo = item.photo || item.photoUrl;
+    if (typeof photo === 'string' && /^(data:image\/(png|jpeg|webp);base64,|https:\/\/)/i.test(photo)) {
+      const image = document.createElement('img');
+      image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
+      image.style.maxWidth = '100%'; image.alt = item.name; image.src = photo;
+      card.append(image);
+    }
+    inventoryList.append(card);
+  }
+}
+
+inventoryFile.onchange = async () => {
+  const file = inventoryFile.files[0], w = workspace, g = trackerGeneration;
+  if (!file || trackerBusy || !trackerCurrent(g,w)) return;
+  inventoryFile.disabled = true;
+  let added = 0, skipped = 0;
+  try {
+    const {items} = JSON.parse(await file.text());
+    if (!Array.isArray(items) || !items.length || items.some(i => !i || typeof i.id !== 'string' || !i.id || typeof i.name !== 'string' || typeof i.status !== 'string')) throw Error('Invalid measurement map');
+    const rows = await api.appDocuments(w,'longevity');
+    const known = new Set(rows.map(row => row.document_id));
+    for (const item of items) {
+      if (!trackerCurrent(g,w)) return;
+      const id = 'map-' + item.id;
+      if (known.has(id)) { skipped++; continue; }
+      await api.saveAppDocument(w,'longevity',{document_id:id,revision:0,body:{kind:'measurement-map-item',item}});
+      known.add(id); added++;
+    }
+    if (!trackerCurrent(g,w)) return;
+    inventoryStatus.textContent = added + ' added · ' + skipped + ' already present';
+    await loadTracker();
+  } catch {
+    if (trackerCurrent(g,w)) inventoryStatus.textContent = 'Import interrupted after ' + added + ' additions. Select the backup again to resume.';
+  } finally { inventoryFile.value = ''; inventoryFile.disabled = false; }
+};
+const longevityViews={inventory,overview,journal:journalView,records:trackerPanel,data:dataView};let activeLongevityView='overview';const longevityTabButtons={};
 function showLongevityView(view){if(!Object.hasOwn(longevityViews,view))return;activeLongevityView=view;for(const [id,panel] of Object.entries(longevityViews)){panel.hidden=id!==view;longevityTabButtons[id].setAttribute('aria-pressed',String(id===view));} }
-for(const [id,label] of [['overview','Overview'],['journal','Journal'],['records','Records'],['data','Data']]){const button=text('button',label);button.type='button';button.setAttribute('aria-pressed','false');button.onclick=()=>showLongevityView(id);longevityTabButtons[id]=button;longevityTabs.append(button);}
-longevityPanel.replaceChildren(longevityHero,longevityTabs,overview,journalView,trackerPanel,dataView);showLongevityView('overview');
+for(const [id,label] of [['overview','Overview'],['journal','Journal'],['records','Records'],['inventory','Inventory'],['data','Data']]){const button=text('button',label);button.type='button';button.setAttribute('aria-pressed','false');button.onclick=()=>showLongevityView(id);longevityTabButtons[id]=button;longevityTabs.append(button);}
+longevityPanel.replaceChildren(longevityHero,longevityTabs,overview,journalView,trackerPanel,inventory,dataView);showLongevityView('overview');
 function updateLongevityMetrics(){journalMetric.textContent=journalRows.length?journalRows.length+' entries':'Start writing';recordsMetric.textContent=trackerRows.filter(row=>!row.archived).length+' records';}
 
 let trackerWorkspace=null,trackerGeneration=0,trackerRows=[],trackerEditing=null,trackerBusy=false,trackerPending=[],trackerInputs={};
 function trackerCurrent(g,w){return g===trackerGeneration&&w===workspace&&signedIn&&longevityAccess&&trackerWorkspace===w;}
 function trackerResetForm(){trackerEditing=null;trackerFields.replaceChildren();trackerInputs={};for(const [key,label,type] of trackerSchemas[trackerSelect.value].fields){const wrap=text('label',label),input=document.createElement(type==='textarea'?'textarea':'input');if(type!=='textarea')input.type=type;if(type==='number')input.step='any';if(type==='textarea')input.rows=2;input.name=key;input.setAttribute('aria-label',label);if(type==='text'||type==='textarea')input.maxLength=10000;wrap.append(input);trackerFields.append(wrap);trackerInputs[key]=input;}trackerSave.textContent='Save record';trackerCancel.hidden=true;}
-function clearTracker(){trackerGeneration++;trackerWorkspace=null;trackerRows=[];trackerPending=[];trackerBusy=false;trackerSearch.value='';trackerArchiveToggle.checked=false;trackerCounts.replaceChildren();trackerFile.value='';trackerPreview.textContent='';trackerRowsEl.replaceChildren();trackerStatus.textContent='';trackerImport.disabled=true;trackerSave.disabled=true;trackerReload.disabled=false;trackerSelect.disabled=false;trackerFile.disabled=false;trackerExport.disabled=true;trackerResetForm();}
+function clearTracker(){inventoryList.replaceChildren();inventoryStatus.textContent='';inventoryFile.value='';trackerGeneration++;trackerWorkspace=null;trackerRows=[];trackerPending=[];trackerBusy=false;trackerSearch.value='';trackerArchiveToggle.checked=false;trackerCounts.replaceChildren();trackerFile.value='';trackerPreview.textContent='';trackerRowsEl.replaceChildren();trackerStatus.textContent='';trackerImport.disabled=true;trackerSave.disabled=true;trackerReload.disabled=false;trackerSelect.disabled=false;trackerFile.disabled=false;trackerExport.disabled=true;trackerResetForm();}
 function renderTracker(){
   updateLongevityMetrics();trackerRowsEl.replaceChildren();trackerCounts.replaceChildren();
   for(const [id,schema] of Object.entries(trackerSchemas)){const count=trackerRows.filter(row=>row.body.kind==='personal-'+id&&!row.archived).length;const button=text('button',schema.title+' · '+count);button.type='button';button.onclick=()=>{if(trackerBusy)return;trackerSelect.value=id;trackerResetForm();renderTracker();};trackerCounts.append(button);}
@@ -203,7 +260,7 @@ function renderTracker(){
   if(!records.length)trackerRowsEl.append(text('p','No matching records.'));
 }
 function trackerSetBusy(value){trackerBusy=value;trackerSave.disabled=value;trackerReload.disabled=value;trackerExport.disabled=value;trackerSelect.disabled=value;trackerFile.disabled=value;trackerImport.disabled=value||!trackerPending.length;}
-async function loadTracker(){if(!signedIn||!longevityAccess||!workspace||longevityPanel.hidden)return;const w=workspace,g=++trackerGeneration;const firstLoad=trackerWorkspace!==w;trackerWorkspace=w;if(firstLoad)trackerResetForm();trackerSetBusy(true);trackerStatus.textContent='Loading…';try{const results=await api.appDocuments(w,'longevity');if(!trackerCurrent(g,w))return;if(firstLoad)trackerResetForm();trackerRows=results.filter(row=>typeof row.body?.kind==='string'&&row.body.kind.startsWith('personal-')&&row.body.fields&&typeof row.body.fields==='object');renderTracker();trackerStatus.textContent='Synced with Orbit.';}catch{if(trackerCurrent(g,w))trackerStatus.textContent='Could not load records. Refresh to retry.';}finally{if(trackerCurrent(g,w))trackerSetBusy(false);}}
+async function loadTracker(){if(!signedIn||!longevityAccess||!workspace||longevityPanel.hidden)return;const w=workspace,g=++trackerGeneration;const firstLoad=trackerWorkspace!==w;trackerWorkspace=w;if(firstLoad)trackerResetForm();trackerSetBusy(true);trackerStatus.textContent='Loading…';try{const results=await api.appDocuments(w,'longevity');if(!trackerCurrent(g,w))return;if(firstLoad)trackerResetForm();renderInventory(results);trackerRows=results.filter(row=>typeof row.body?.kind==='string'&&row.body.kind.startsWith('personal-')&&row.body.fields&&typeof row.body.fields==='object');renderTracker();trackerStatus.textContent='Synced with Orbit.';}catch{if(trackerCurrent(g,w))trackerStatus.textContent='Could not load records. Refresh to retry.';}finally{if(trackerCurrent(g,w))trackerSetBusy(false);}}
 trackerResetForm();trackerSelect.onchange=()=>{trackerResetForm();renderTracker();};trackerCancel.onclick=trackerResetForm;trackerReload.onclick=()=>{if(!trackerBusy)loadTracker();};
 trackerForm.onsubmit=async event=>{event.preventDefault();if(!signedIn||!longevityAccess||trackerBusy||trackerWorkspace!==workspace)return;const w=workspace,g=trackerGeneration,previous=trackerEditing;let body;try{body=cleanTrackerRecord(trackerSelect.value,Object.fromEntries(Object.entries(trackerInputs).map(([key,input])=>[key,input.value])));}catch(error){trackerStatus.textContent=error.message;return;}trackerSetBusy(true);try{await api.saveAppDocument(w,'longevity',{document_id:previous?.document_id||crypto.randomUUID(),revision:previous?.revision??0,body});if(!trackerCurrent(g,w))return;trackerResetForm();await loadTracker();}catch{if(trackerCurrent(g,w))trackerStatus.textContent='Save failed or record changed. Your draft is still here.';}finally{if(trackerCurrent(g,w))trackerSetBusy(false);}};
 trackerFile.onchange=async()=>{trackerPending=[];trackerImport.disabled=true;trackerPreview.textContent='';const file=trackerFile.files?.[0],w=workspace,g=trackerGeneration;if(!file)return;try{if(file.size>5000000)throw Error('Backup exceeds 5 MB.');const parsed=parseTrackerBackup(JSON.parse(await file.text()));if(!trackerCurrent(g,w)||trackerFile.files?.[0]!==file)return;trackerPending=parsed;trackerPreview.textContent=parsed.length+' eligible personal records. Import adds missing records only.';trackerImport.disabled=!parsed.length;}catch(error){if(trackerCurrent(g,w))trackerPreview.textContent=error.message;}};
