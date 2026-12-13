@@ -1,4 +1,4 @@
-import {onRequest as assistantRequest} from './api/assistant.js';
+import {configured, invoke, unauthorized, protectedResource, issuer, reply} from '../v2/src/assistant-oauth.mjs';
 
 const orbitOrigin = 'https://orbit-foundation.timeline-7xu.pages.dev';
 const supportedVersions = ['2025-11-25', '2025-06-18', '2025-03-26'];
@@ -7,13 +7,13 @@ const tools = [
   {
     name:'list_timeline',
     description:'List goals, milestones and tasks in an authorized Orbit workspace.',
-    inputSchema:{type:'object', properties:{workspace:identifier, offset:{type:'integer', minimum:0, maximum:5000}},required:['workspace'],additionalProperties:false},
+    inputSchema:{type:'object', properties:{workspace:identifier, offset:{type:'integer', minimum:0, maximum:5000}},additionalProperties:false},
     annotations:{readOnlyHint:true}
   },
   {
     name:'add_timeline_task',
     description:'Add one task to a TimeLine goal. Read the goal revision first. Reuse the same taskId for a retry of the same requested task.',
-    inputSchema:{type:'object',properties:{workspace:identifier,goal:identifier,taskId:identifier,title:{type:'string',minLength:1,maxLength:200},revision:{type:'integer',minimum:1}},required:['workspace','goal','taskId','title','revision'],additionalProperties:false},
+    inputSchema:{type:'object',properties:{workspace:identifier,goal:identifier,taskId:identifier,title:{type:'string',minLength:1,maxLength:200},revision:{type:'integer',minimum:1}},required:['goal','taskId','title','revision'],additionalProperties:false},
     annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}
   }
 ];
@@ -21,6 +21,12 @@ const headers = {'Cache-Control':'private, no-store'};
 
 export async function onRequest({request, env}) {
   if (new URL(request.url).origin !== orbitOrigin) return new Response(null,{status:404,headers});
+  const path = new URL(request.url).pathname;
+  if (!configured(env)) return reply({error:'temporarily_unavailable'},503);
+  if (path === '/.well-known/oauth-protected-resource/mcp' || path === '/.well-known/oauth-protected-resource') return request.method==='GET'?reply(protectedResource):reply({},405);
+  if (path === '/.well-known/oauth-authorization-server') return request.method==='GET'?reply(issuer):reply({},405);
+  const token=request.headers.get('Authorization')?.match(/^Bearer (oa_[A-Za-z0-9_-]{43})$/)?.[1];
+  if(!token)return unauthorized();
   const origin = request.headers.get('Origin');
   if (origin && origin !== orbitOrigin) return new Response(null,{status:403,headers});
   if (request.method !== 'POST') return new Response(null,{status:405,headers:{...headers,Allow:'POST'}});
@@ -47,16 +53,12 @@ export async function onRequest({request, env}) {
   if (!tools.some(tool=>tool.name===name) || !args || typeof args !== 'object' || Array.isArray(args)) {
     return error(-32602,'Unknown tool or invalid arguments',rpc.id);
   }
-  const action = name === 'list_timeline' ? 'list' : 'add_task';
-  const upstream = await assistantRequest({env,request:new Request(orbitOrigin+'/api/assistant',{
-    method:'POST',
-    headers:{Authorization:request.headers.get('Authorization')||'','Content-Type':'application/json'},
-    body:JSON.stringify({...args,action})
-  })});
-  const payload = await upstream.json();
-  if (!upstream.ok) {
-    const message = payload.error || (upstream.status===403?'The grant does not allow this action or workspace.':'Orbit rejected the request.');
-    return result({isError:true,content:[{type:'text',text:message}]});
+  try {
+    const payload = await invoke(env,token,name,args);
+    if(payload.error==='invalid_token')return unauthorized();
+    if(payload.error)return result({isError:true,content:[{type:'text',text:payload.error}]});
+    return result({content:[{type:'text',text:JSON.stringify(payload)}]});
+  }catch{
+    return result({isError:true,content:[{type:'text',text:'Orbit could not complete the request.'}]});
   }
-  return result({content:[{type:'text',text:JSON.stringify(payload)}]});
 }
