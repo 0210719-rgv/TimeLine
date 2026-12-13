@@ -3,7 +3,8 @@ export const resource = orbitOrigin+'/mcp';
 export const metadataUrl = orbitOrigin+'/.well-known/oauth-protected-resource/mcp';
 const claude = {id:'orbit-claude-preview',name:'claude',callbacks:['https://claude.ai/api/mcp/auth_callback','https://claude.com/api/mcp/auth_callback']};
 const grok = {id:'https://grok.com/oauth/mcp-client.json',name:'grok',callbacks:['https://grok.com/connectors-oauth-exchange-code/','https://console.x.ai/connectors-oauth-exchange-code/']};
-const clients = [claude,grok];
+const chatgpt = {id:'https://chatgpt.com/oauth/client.json',name:'chatgpt',callbacks:['https://chatgpt.com/connector_platform_oauth_redirect']};
+const clients = [claude,grok,chatgpt];
 const findClient = id => clients.find(client=>client.id===id);
 const challengePattern = /^[A-Za-z0-9_-]{43}$/;
 const encoder = new TextEncoder();
@@ -21,7 +22,7 @@ export const issuer = {
  token_endpoint:orbitOrigin+'/oauth/token',registration_endpoint:orbitOrigin+'/oauth/register',
  response_types_supported:['code'],grant_types_supported:['authorization_code','refresh_token'],
  code_challenge_methods_supported:['S256'],token_endpoint_auth_methods_supported:['none'],
- scopes_supported:['timeline'],client_id_metadata_document_supported:true
+ scopes_supported:['timeline'],client_id_metadata_document_supported:true,authorization_response_iss_parameter_supported:true
 };
 function validAuthorization(params) {
  const client=findClient(params.get('client_id'));
@@ -69,6 +70,7 @@ export async function oauth({request,env}) {
      const user=await database(env,'/auth/v1/user',{bearer});
      if(!user?.id)return unauthorized();
      const next=new URL(params.get('redirect_uri'));
+     next.searchParams.set('iss',orbitOrigin);
      if(params.has('state'))next.searchParams.set('state',params.get('state'));
      if(body.deny===true){next.searchParams.set('error','access_denied');return reply({url:next.href});}
      if(typeof body.workspace!=='string'||!/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(body.workspace))return reply({},400);
