@@ -426,6 +426,7 @@ function renderIntegrations(){
     const authorization=new URLSearchParams(location.search);
     const platforms={
       'orbit-claude-preview':{name:'Claude',callbacks:['https://claude.ai/api/mcp/auth_callback','https://claude.com/api/mcp/auth_callback']},
+      'https://chatgpt.com/oauth/client.json':{name:'ChatGPT',callbacks:['https://chatgpt.com/connector_platform_oauth_redirect']},
       'https://grok.com/oauth/mcp-client.json':{name:'Grok',callbacks:['https://grok.com/connectors-oauth-exchange-code/','https://console.x.ai/connectors-oauth-exchange-code/']}
     };
     const platform=platforms[authorization.get('client_id')];
