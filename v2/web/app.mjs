@@ -424,16 +424,21 @@ function renderIntegrations(){
     const feedback=text('p','');
     feedback.setAttribute('role','status');
     const authorization=new URLSearchParams(location.search);
-    if(authorization.get('assistant')==='claude'){
+    const platforms={
+      'orbit-claude-preview':{name:'Claude',callbacks:['https://claude.ai/api/mcp/auth_callback','https://claude.com/api/mcp/auth_callback']},
+      'https://grok.com/oauth/mcp-client.json':{name:'Grok',callbacks:['https://grok.com/connectors-oauth-exchange-code/','https://console.x.ai/connectors-oauth-exchange-code/']}
+    };
+    const platform=platforms[authorization.get('client_id')];
+    if(authorization.has('assistant')&&platform){
       const selector=$('#workspace').cloneNode(true);
       selector.removeAttribute('id');
       selector.setAttribute('aria-label','TimeLine workspace');
       selector.value=workspace||'';
       const write=document.createElement('input');
       write.type='checkbox';
-      const label=text('label','Allow Claude to add tasks');
+      const label=text('label','Allow '+platform.name+' to add tasks');
       label.prepend(write);
-      const approve=text('button','Connect Claude');
+      const approve=text('button','Connect '+platform.name);
       const deny=text('button','Deny');
       approve.disabled=!selector.options.length;
       const decide=async denied=>{
@@ -442,13 +447,13 @@ function renderIntegrations(){
         try{
           const next=await api.assistantConsent({authorization:authorization.toString(),workspace:selector.value,write:write.checked,deny:denied});
           const target=new URL(next.url);
-          if(!['https://claude.ai/api/mcp/auth_callback','https://claude.com/api/mcp/auth_callback'].includes(target.origin+target.pathname))throw Error('Unexpected callback');
+          if(!platform.callbacks.includes(target.origin+target.pathname))throw Error('Unexpected callback');
           location.assign(target.href);
         }catch(error){feedback.textContent=error.message;approve.disabled=!selector.options.length;deny.disabled=false;}
       };
       approve.onclick=()=>decide(false);
       deny.onclick=()=>decide(true);
-      card.append(text('h2','Connect Claude to TimeLine'),text('p','Claude can read goals, milestones and tasks in the workspace you select. Adding tasks is optional. Manage or revoke the connection here.'),selector,label,approve,deny,feedback);
+      card.append(text('h2','Connect '+platform.name+' to TimeLine'),text('p',platform.name+' can read goals, milestones and tasks in the workspace you select. Adding tasks is optional. Manage or revoke the connection here.'),selector,label,approve,deny,feedback);
     }else{
       const list=text('ul','');
       card.append(text('h2','Assistant connections'),feedback,list);
@@ -457,7 +462,7 @@ function renderIntegrations(){
         if(!card.isConnected)return;
         feedback.textContent=connections.length?'':'No assistant connections.';
         for(const connection of connections){
-          const item=text('li','Claude · '+(connection.can_add_task?'Read and add tasks':'Read only'));
+          const item=text('li',(platforms[connection.client_id]?.name||'Assistant')+' · '+(connection.can_add_task?'Read and add tasks':'Read only'));
           const revoke=text('button','Disconnect');
           revoke.onclick=async()=>{
             revoke.disabled=true;
