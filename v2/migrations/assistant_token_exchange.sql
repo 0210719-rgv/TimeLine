@@ -1,14 +1,30 @@
 begin;
 
--- Keep issuance and exchange server-only. Browser and OAuth clients cannot invoke these RPCs.
+create table app_private.orbit_assistant_broker_config (
+  singleton boolean primary key default true check (singleton),
+  key_hash bytea not null check (octet_length(key_hash)=32)
+);
+alter table app_private.orbit_assistant_broker_config enable row level security;
+revoke all on app_private.orbit_assistant_broker_config from public, anon, authenticated;
+
+create function app_private.is_orbit_assistant_broker(broker_key text)
+returns boolean language sql stable security definer set search_path = '' as $
+  select length(broker_key) between 32 and 128 and exists (
+    select 1 from app_private.orbit_assistant_broker_config
+    where key_hash=pg_catalog.sha256(pg_catalog.convert_to(broker_key,'UTF8'))
+  );
+$;
+revoke all on function app_private.is_orbit_assistant_broker(text) from public, anon, authenticated;
+
+-- Keep issuance and exchange server-only. RPCs require the dedicated broker key.
 create function public.issue_orbit_assistant_code(
-  owner_id uuid, workspace uuid, client text, allow_task boolean,
+  broker_key text, owner_id uuid, workspace uuid, client text, allow_task boolean,
   redirect_target text, pkce_challenge text, code_hash bytea
 )
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare connection uuid;
 begin
-  if coalesce(auth.role(),'') <> 'service_role' then
+  if app_private.is_orbit_assistant_broker(broker_key) is not true then
     raise exception 'Broker access required' using errcode = '42501';
   end if;
   if not exists (
@@ -27,13 +43,13 @@ end;
 $$;
 
 create function public.exchange_orbit_assistant_credential(
-  previous_hash bytea, credential_kind text, client text,
+  broker_key text, previous_hash bytea, credential_kind text, client text,
   redirect_target text, pkce_challenge text, access_hash bytea, refresh_hash bytea
 )
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare connection uuid;
 begin
-  if coalesce(auth.role(),'') <> 'service_role' then
+  if app_private.is_orbit_assistant_broker(broker_key) is not true then
     raise exception 'Broker access required' using errcode = '42501';
   end if;
   if credential_kind is null or credential_kind not in ('authorization_code','refresh_token') then return null; end if;
@@ -56,9 +72,9 @@ begin
 end;
 $$;
 
-revoke all on function public.issue_orbit_assistant_code(uuid,uuid,text,boolean,text,text,bytea) from public, anon, authenticated;
-revoke all on function public.exchange_orbit_assistant_credential(bytea,text,text,text,text,bytea,bytea) from public, anon, authenticated;
-grant execute on function public.issue_orbit_assistant_code(uuid,uuid,text,boolean,text,text,bytea) to service_role;
-grant execute on function public.exchange_orbit_assistant_credential(bytea,text,text,text,text,bytea,bytea) to service_role;
+revoke all on function public.issue_orbit_assistant_code(text,uuid,uuid,text,boolean,text,text,bytea) from public, anon, authenticated;
+revoke all on function public.exchange_orbit_assistant_credential(text,bytea,text,text,text,text,bytea,bytea) from public, anon, authenticated;
+grant execute on function public.issue_orbit_assistant_code(text,uuid,uuid,text,boolean,text,text,bytea) to anon;
+grant execute on function public.exchange_orbit_assistant_credential(text,bytea,text,text,text,text,bytea,bytea) to anon;
 
 commit;
