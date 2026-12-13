@@ -20,14 +20,18 @@ export async function onRequest({request,env}){
  if(request.method!=='POST'||request.headers.get('Origin')!==origin)return reply({},403)
  const secret=env.ORBIT_GITHUB_CLIENT_SECRET
  if(!secret)return reply({},503)
+ let phase=502
  try{
    const auth=request.headers.get('Authorization')||''
    if(!/^Bearer [\w.-]+$/.test(auth))return fail()
    const user=await fetch('https://ksxojcfueketjgfohfjw.supabase.co/auth/v1/user',{redirect:'error',headers:{Authorization:auth,apikey:env.SUPABASE_PUBLISHABLE_KEY}})
    if(!user.ok)return fail()
+   phase=520
    const {id}=await user.json()
+   phase=521
    const claims=JSON.parse(new TextDecoder().decode(decode(auth.split('.')[1])))
    if(!id||claims.sub!==id||!claims.session_id)return fail()
+   phase=522
    const key=await crypto.subtle.importKey('raw',await digest('orbit-github-v1:'+secret),'AES-GCM',false,['encrypt','decrypt'])
    const cookie=(name,v,age)=>headers.append('Set-Cookie','__Host-orbit-'+name+'='+v+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+age)
    const params=(name,iv)=>({name:'AES-GCM',iv,additionalData:enc.encode(JSON.stringify([name,id,claims.session_id]))})
@@ -45,7 +49,9 @@ export async function onRequest({request,env}){
        if(data.until>Date.now())return data
      }catch{}
    }
+   phase=523
    const {action,repo,state,code}=await request.json()
+   phase=524
    if(action==='start'){
      const nonce=crypto.randomUUID(), verifier=b64(crypto.getRandomValues(new Uint8Array(32)))
      await save('flow',{nonce,verifier},600)
@@ -73,5 +79,5 @@ export async function onRequest({request,env}){
    const res=await gh('/repos/'+repo+'/issues?state=open&per_page=50&sort=updated',account.token)
    if(!res.ok)return reply({},res.status)
    return reply((await res.json()).map(({number,title,pull_request})=>({number,title,pull_request:!!pull_request})))
- }catch{return reply({},502)}
+ }catch{return reply({},phase)}
 }
