@@ -55,6 +55,14 @@ export function createApi({url,key,transport=fetch,storage=null}) {
     return result;
   }
   return {
+    async assistantGrant(workspace,write){
+      const version=generation;
+      if(!token||Date.now()+30000>=expiresAt)await refresh();
+      if(version!==generation)throw Error('Session changed');
+      const response=await transport('/api/assistant',{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'grant',workspace,write})});
+      if(!response.ok)throw Error(response.status===503?'Assistant access is awaiting server configuration.':'Orbit could not create the grant.');
+      return response.json();
+    },
     async github(body){
       const version=generation;
       if(!token||Date.now()+30000>=expiresAt)await refresh();
