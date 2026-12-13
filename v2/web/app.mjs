@@ -287,7 +287,7 @@ accountRefresh.onclick=loadAccount;
 // Integration requests are drafts only. They never authorize third-party access.
 const integrationsPanel=text('section','');integrationsPanel.id='orbit-integrations';integrationsPanel.className='orbit-context';integrationsPanel.hidden=true;
 const integrationsGrid=text('div','');integrationsGrid.className='orbit-grid';
-const integrationsStatus=text('p','No external services are connected.');integrationsStatus.setAttribute('role','status');
+const integrationsStatus=text('p','GitHub connection status is shown on its card.');integrationsStatus.setAttribute('role','status');
 integrationsPanel.append(text('h1','Orbit Integrations'),text('p','Choose the information you want to connect. Each service requires its own authorization; changes here do not grant access.'),integrationsStatus,integrationsGrid);
 accountPanel.after(integrationsPanel);
 const integrationProviders=[
@@ -297,6 +297,13 @@ const integrationProviders=[
   {id:'calendar',name:'Calendar',icon:'◷',description:'Upcoming commitments and project deadlines.',permissions:['Selected calendars: read events','Selected calendars: read availability']}
 ];
 const integrationSelections=new Map();
+let githubReturn=null;
+if(location.pathname==='/integrations'&&location.hash.startsWith('#github=1&')){
+  const p=new URLSearchParams(location.hash.slice(1));
+  githubReturn={action:'finish',code:p.get('code'),state:p.get('state')};
+  history.replaceState(null,'',location.pathname);
+}
+let githubPending;
 function githubReader(card) {
   const form = document.createElement('form');
   const repository = document.createElement('input');
@@ -315,8 +322,42 @@ function githubReader(card) {
   const status = text('p', '');
   status.setAttribute('role','status');
   const list = text('ul','');
+  let connected=false;
+  if(location.origin==='https://orbit-foundation.timeline-7xu.pages.dev'){
+    const button=text('button','Connect GitHub');
+    button.type='button';button.disabled=true;
+    const label=text('p','Checking GitHub connection…');
+    const install=text('a','Select repositories on GitHub ↗');
+    install.href='https://github.com/apps/orbit-workspace-rgv/installations/new';
+    install.target='_blank';install.rel='noopener noreferrer';
+    card.append(label,button,install);
+    async function run(body){
+      button.disabled=true;
+      try{
+        const res=await api.github(body);
+        if(res.status===503){label.textContent='GitHub sign-in is awaiting server configuration.';button.hidden=true;install.hidden=true;return}
+        if(!res.ok)throw Error();
+        const result=await res.json();
+        if(!signedIn||!card.isConnected)return;
+        if(result.url){location.assign(result.url);return}
+        connected=!!result.login;
+        tokenLabel.hidden=connected;
+        token.value='';
+        label.textContent=connected?'Connected as @'+result.login+' for up to one hour.':'Use your own GitHub account for read-only access.';
+        button.textContent=connected?'Disconnect this session':'Connect GitHub';
+        list.replaceChildren();status.textContent='';
+      }catch{label.textContent='Could not verify GitHub. Try again.'}
+      finally{button.disabled=false}
+    }
+    button.onclick=()=>run({action:connected?'disconnect':'start'});
+    if(githubReturn){
+      const body=githubReturn;githubReturn=null;
+      githubPending=run(body).finally(()=>{githubPending=null});
+    }else if(githubPending)githubPending.then(()=>{if(card.isConnected)run({action:'status'})});
+    else run({action:'status'});
+  }
   form.append(repoLabel,tokenLabel,submit);
-  card.append(text('p','For private repositories, grant read access to Issues and Pull requests for the selected repository. The token is used for this request only.'), form,status,list);
+  card.append(text('p','If using a token instead, grant read access to Issues and Pull requests for the selected repository. The token is used for this request only.'), form,status,list);
   form.onsubmit = async event => {
     event.preventDefault();
     if (!signedIn || submit.disabled) return;
@@ -338,7 +379,7 @@ function githubReader(card) {
     submit.disabled = true;
     status.textContent = 'Reading GitHub…';
     try {
-      const response = await fetch('https://api.github.com/repos/' + repo + '/issues?state=open&per_page=50&sort=updated', {headers,redirect:'error',cache:'no-store',credentials:'omit'});
+      const response = connected ? await api.github({action:'issues',repo}) : await fetch('https://api.github.com/repos/' + repo + '/issues?state=open&per_page=50&sort=updated', {headers,redirect:'error',cache:'no-store',credentials:'omit'});
       if (!response.ok) throw Error(response.status === 404 ? 'Check the repository name and access.' : 'GitHub returned ' + response.status + '. Check permissions or try again later.');
       const rows = await response.json();
       if (!card.isConnected || !signedIn) return;
@@ -375,7 +416,7 @@ function renderIntegrations(){
   updateIntegrationStatus();
 }
 function updateIntegrationStatus(){const count=[...integrationSelections.values()].reduce((sum,set)=>sum+set.size,0);integrationsStatus.textContent=count?count+' proposed permissions selected · draft only; no external access granted.':'GitHub supports on-demand reads. Select proposed permissions for other services.';}
-function clearIntegrationDraft(){integrationSelections.clear();integrationsGrid.replaceChildren();integrationsStatus.textContent='No external services are connected.';}
+function clearIntegrationDraft(){integrationSelections.clear();integrationsGrid.replaceChildren();integrationsStatus.textContent='GitHub connection status is shown on its card.';}
 const navMenu=document.createElement('details');navMenu.className='orbit-switcher';const navSummary=text('summary','Apps');navMenu.append(navSummary);const navItems=text('div','');navItems.className='orbit-switcher-items';navMenu.append(navItems);
 for(const [label,path] of [['TimeLine','/timeline'],['Longevity','/longevity'],['Field','/field'],['Context','/context'],['Integrations','/integrations'],['My account','/account']]){const link=text('a',label);link.href=path;link.dataset.route='';link.onclick=()=>{navMenu.open=false;};navItems.append(link);}
 $('.nav-links').append(navMenu);
