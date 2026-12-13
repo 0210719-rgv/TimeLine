@@ -336,7 +336,12 @@ function githubReader(card) {
       try{
         const res=await api.github(body);
         if(res.status===503){label.textContent='GitHub sign-in is awaiting server configuration.';button.hidden=true;install.hidden=true;return}
-        if(!res.ok)throw Error();
+        if(!res.ok){
+          const reason=({401:'Session or authorization expired. Sign in again.',403:'Request origin rejected.',404:'Connection service unavailable on this domain.',502:'The connection service could not complete the request.'})[res.status]||'Service unavailable.';
+          label.textContent='GitHub · '+body.action+' ('+res.status+') '+reason;
+          return;
+        }
+        if(!res.headers.get('content-type')?.includes('application/json')){label.textContent='GitHub service returned a page instead of data.';return}
         const result=await res.json();
         if(!signedIn||!card.isConnected)return;
         if(result.url){location.assign(result.url);return}
@@ -346,7 +351,7 @@ function githubReader(card) {
         label.textContent=connected?'Connected as @'+result.login+' for up to one hour.':'Use your own GitHub account for read-only access.';
         button.textContent=connected?'Disconnect this session':'Connect GitHub';
         list.replaceChildren();status.textContent='';
-      }catch{label.textContent='Could not verify GitHub. Try again.'}
+      }catch{label.textContent=typeof api.github==='function'?'GitHub request could not finish. Check your connection and sign in again.':'Reload Orbit to update the connection client.'}
       finally{button.disabled=false}
     }
     button.onclick=()=>run({action:connected?'disconnect':'start'});
