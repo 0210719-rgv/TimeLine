@@ -55,6 +55,12 @@ export function createApi({url,key,transport=fetch,storage=null}) {
     return result;
   }
   return {
+    async github(body){
+      const version=generation;
+      if(!token||Date.now()+30000>=expiresAt)await refresh();
+      if(version!==generation)throw Error('Session changed');
+      return transport('/api/github/service',{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    },
     async signIn(email,password) { clear();const version=generation;const result=await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password},auth:false});if(version!==generation)throw Error('Session changed');remember(result);return result.user; },
     async signUp(email,password,redirectTo){await request('/auth/v1/signup?redirect_to='+encodeURIComponent(redirectTo),{method:'POST',body:{email,password},auth:false});},
     async getCatalog(){const [apps,plans,planApps]=await Promise.all([
