@@ -8,12 +8,12 @@ alter table app_private.orbit_assistant_broker_config enable row level security;
 revoke all on app_private.orbit_assistant_broker_config from public, anon, authenticated;
 
 create function app_private.is_orbit_assistant_broker(broker_key text)
-returns boolean language sql stable security definer set search_path = '' as $
+returns boolean language sql stable security definer set search_path = '' as $$
   select length(broker_key) between 32 and 128 and exists (
     select 1 from app_private.orbit_assistant_broker_config
     where key_hash=pg_catalog.sha256(pg_catalog.convert_to(broker_key,'UTF8'))
   );
-$;
+$$;
 revoke all on function app_private.is_orbit_assistant_broker(text) from public, anon, authenticated;
 
 -- Keep issuance and exchange server-only. RPCs require the dedicated broker key.
