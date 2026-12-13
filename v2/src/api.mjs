@@ -55,14 +55,16 @@ export function createApi({url,key,transport=fetch,storage=null}) {
     return result;
   }
   return {
-    async assistantGrant(workspace,write){
+    async assistantConsent(body){
       const version=generation;
       if(!token||Date.now()+30000>=expiresAt)await refresh();
       if(version!==generation)throw Error('Session changed');
-      const response=await transport('/api/assistant',{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'grant',workspace,write})});
-      if(!response.ok)throw Error(response.status===503?'Assistant access is awaiting server configuration.':'Orbit could not create the grant.');
+      const response=await transport('/oauth/consent',{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      if(!response.ok)throw Error(response.status===503?'Assistant OAuth is awaiting server configuration.':'Orbit could not authorize this connection.');
       return response.json();
     },
+    assistantConnections(){return request('/rest/v1/orbit_assistant_connections?select=id,workspace_id,client_id,can_add_task,created_at&revoked_at=is.null&order=created_at.desc');},
+    revokeAssistant(connection){return request('/rest/v1/rpc/revoke_orbit_assistant_connection',{method:'POST',body:{connection}});},
     async github(body){
       const version=generation;
       if(!token||Date.now()+30000>=expiresAt)await refresh();
