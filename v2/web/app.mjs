@@ -418,42 +418,61 @@ function renderIntegrations(){
     card.append(text('p','Authorization pending · no write permissions'));
     integrationsGrid.append(card);
   }
-  if(location.origin==='https://orbit-foundation.timeline-7xu.pages.dev'&&workspace){
+  if(location.origin==='https://orbit-foundation.timeline-7xu.pages.dev'){
     const card=text('article','');
     card.className='app-card';
-    const destination=workspace;
-    const grantStatus=text('p','');
-    grantStatus.setAttribute('role','status');
-    const credential=document.createElement('input');
-    credential.type='password';
-    credential.readOnly=true;
-    credential.hidden=true;
-    credential.setAttribute('aria-label','Temporary assistant access token');
-    const copy=text('button','Copy access token');
-    copy.type='button';
-    copy.hidden=true;
-    copy.onclick=async()=>{try{await navigator.clipboard.writeText(credential.value);grantStatus.textContent='Token copied. Paste it only into a trusted API client.';}catch{grantStatus.textContent='Clipboard unavailable.';}};
-    const issue=async write=>{
-      credential.value='';
-      credential.hidden=true;
-      copy.hidden=true;
-      try{
-        const result=await api.assistantGrant(destination,write);
-        if(!signedIn||workspace!==destination||!card.isConnected)return;
-        credential.value=result.token;
-        credential.hidden=false;
-        copy.hidden=false;
-        grantStatus.textContent='Expires at '+new Date(result.expiresAt).toLocaleTimeString()+'.';
-      }catch(error){grantStatus.textContent=error.message;}
-    };
-    const read=text('button','Grant TimeLine read access');
-    read.type='button';
-    read.onclick=()=>issue(false);
-    const write=text('button','Grant TimeLine read and add-task access');
-    write.type='button';
-    write.onclick=()=>issue(true);
-    card.append(text('h2','Assistant API pilot'),text('p','Create a temporary token for this workspace. The pilot supports reading TimeLine and optionally adding tasks. Use a separate token for each client.'),read,write,grantStatus,credential,copy);
-    integrationsGrid.append(card);
+    const feedback=text('p','');
+    feedback.setAttribute('role','status');
+    const authorization=new URLSearchParams(location.search);
+    if(authorization.get('assistant')==='claude'){
+      const selector=$('#workspace').cloneNode(true);
+      selector.removeAttribute('id');
+      selector.setAttribute('aria-label','TimeLine workspace');
+      selector.value=workspace||'';
+      const write=document.createElement('input');
+      write.type='checkbox';
+      const label=text('label','Allow Claude to add tasks');
+      label.prepend(write);
+      const approve=text('button','Connect Claude');
+      const deny=text('button','Deny');
+      approve.disabled=!selector.options.length;
+      const decide=async denied=>{
+        approve.disabled=true;
+        deny.disabled=true;
+        try{
+          const next=await api.assistantConsent({authorization:authorization.toString(),workspace:selector.value,write:write.checked,deny:denied});
+          const target=new URL(next.url);
+          if(!['https://claude.ai/api/mcp/auth_callback','https://claude.com/api/mcp/auth_callback'].includes(target.origin+target.pathname))throw Error('Unexpected callback');
+          location.assign(target.href);
+        }catch(error){feedback.textContent=error.message;approve.disabled=!selector.options.length;deny.disabled=false;}
+      };
+      approve.onclick=()=>decide(false);
+      deny.onclick=()=>decide(true);
+      card.append(text('h2','Connect Claude to TimeLine'),text('p','Claude can read goals, milestones and tasks in the workspace you select. Adding tasks is optional. Manage or revoke the connection here.'),selector,label,approve,deny,feedback);
+    }else{
+      const list=text('ul','');
+      card.append(text('h2','Assistant connections'),feedback,list);
+      feedback.textContent='Checking connections…';
+      api.assistantConnections().then(connections=>{
+        if(!card.isConnected)return;
+        feedback.textContent=connections.length?'':'No assistant connections.';
+        for(const connection of connections){
+          const item=text('li','Claude · '+(connection.can_add_task?'Read and add tasks':'Read only'));
+          const revoke=text('button','Disconnect');
+          revoke.onclick=async()=>{
+            revoke.disabled=true;
+            try{
+              await api.revokeAssistant(connection.id);
+              item.remove();
+              feedback.textContent='Connection revoked.';
+            }catch{feedback.textContent='Could not revoke the connection.';revoke.disabled=false;}
+          };
+          item.append(revoke);
+          list.append(item);
+        }
+      }).catch(()=>{if(card.isConnected)feedback.textContent='Assistant connections are unavailable.';});
+    }
+    integrationsGrid.prepend(card);
   }
   updateIntegrationStatus();
 }
