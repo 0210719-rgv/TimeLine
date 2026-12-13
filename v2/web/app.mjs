@@ -418,6 +418,43 @@ function renderIntegrations(){
     card.append(text('p','Authorization pending · no write permissions'));
     integrationsGrid.append(card);
   }
+  if(location.origin==='https://orbit-foundation.timeline-7xu.pages.dev'&&workspace){
+    const card=text('article','');
+    card.className='app-card';
+    const destination=workspace;
+    const grantStatus=text('p','');
+    grantStatus.setAttribute('role','status');
+    const credential=document.createElement('input');
+    credential.type='password';
+    credential.readOnly=true;
+    credential.hidden=true;
+    credential.setAttribute('aria-label','Temporary assistant access token');
+    const copy=text('button','Copy access token');
+    copy.type='button';
+    copy.hidden=true;
+    copy.onclick=async()=>{try{await navigator.clipboard.writeText(credential.value);grantStatus.textContent='Token copied. Paste it only into a trusted API client.';}catch{grantStatus.textContent='Clipboard unavailable.';}};
+    const issue=async write=>{
+      credential.value='';
+      credential.hidden=true;
+      copy.hidden=true;
+      try{
+        const result=await api.assistantGrant(destination,write);
+        if(!signedIn||workspace!==destination||!card.isConnected)return;
+        credential.value=result.token;
+        credential.hidden=false;
+        copy.hidden=false;
+        grantStatus.textContent='Expires at '+new Date(result.expiresAt).toLocaleTimeString()+'.';
+      }catch(error){grantStatus.textContent=error.message;}
+    };
+    const read=text('button','Grant TimeLine read access');
+    read.type='button';
+    read.onclick=()=>issue(false);
+    const write=text('button','Grant TimeLine read and add-task access');
+    write.type='button';
+    write.onclick=()=>issue(true);
+    card.append(text('h2','Assistant API pilot'),text('p','Create a temporary token for this workspace. The pilot supports reading TimeLine and optionally adding tasks. Use a separate token for each client.'),read,write,grantStatus,credential,copy);
+    integrationsGrid.append(card);
+  }
   updateIntegrationStatus();
 }
 function updateIntegrationStatus(){const count=[...integrationSelections.values()].reduce((sum,set)=>sum+set.size,0);integrationsStatus.textContent=count?count+' proposed permissions selected · draft only; no external access granted.':'GitHub supports on-demand reads. Select proposed permissions for other services.';}
