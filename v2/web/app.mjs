@@ -29,12 +29,35 @@ if(roadmap){
       const row=rows.find(r=>r.collection==='goals'&&r.document_id===message.id&&!r.archived);
       if(row)open(row);
     }
+    if(message?.type==='timeline-goal-status')void changeRoadmapGoalStatus(message,event.source);
     if(message?.type==='timeline-new'){
       const config=rows.find(r=>r.collection==='config')?.body;
       const id=crypto.randomUUID(),year=new Date().getFullYear();
       open({document_id:id,collection:'goals',revision:0,body:{id,title:'',summary:'',status:'planned',priority:'medium',periodLabel:String(year),domain:config?.domains?.[0]?.id||'',milestones:[],tasks:[],bases:[],ownerIds:[],participantIds:[]}});
     }
   });
+}
+async function changeRoadmapGoalStatus(message,recipient){
+  const currentWorkspace=workspace;
+  const row=rows.find(r=>r.collection==='goals'&&r.document_id===message.id&&!r.archived);
+  const completed=row?.body.status==='completed'||(!row?.body.status&&Boolean(row?.body.completedDate));
+  const reply=error=>recipient.postMessage({type:'timeline-goal-status-result',id:message.id,error},location.origin);
+  if(!row||typeof message.completed!=='boolean'||completed===message.completed){
+    reply('The goal changed. Refresh TimeLine and try again.');
+    return;
+  }
+  try{
+    await api.save(currentWorkspace,{...row,body:{...row.body,status:message.completed?'completed':'active'}});
+  }catch(error){
+    reply(error.message);
+    return;
+  }
+  if(workspace!==currentWorkspace)return;
+  try{
+    await load();
+  }catch{
+    reply('Status saved. Refresh TimeLine to see the change.');
+  }
 }
 const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=value??'';return el;};
 try {api=createApi({...configuration,storage:sessionStorage});status('Sign in to your private workspace.');} catch(e){status(e.message);login.hidden=true;}
