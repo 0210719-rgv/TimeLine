@@ -1,7 +1,9 @@
+.goal-card.has-start-date,
 .month-item[data-item-type="goal-start"] {
   border-left: 4px solid #38bdf8;
 }
 
+.goal-card.has-target-date,
 .month-item[data-item-type="goal-target"] {
   border-right: 4px solid #fbbf24;
 }
