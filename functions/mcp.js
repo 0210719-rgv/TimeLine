@@ -2,6 +2,27 @@ import {planTimeline} from '../v2/src/timeline-plan.mjs';
 import {configured, invoke, unauthorized, protectedResource, issuer, reply} from '../v2/src/assistant-oauth.mjs';
 
 const orbitOrigin = 'https://orbit-foundation.timeline-7xu.pages.dev';
+const childFields = ['milestones', 'tasks', 'subtasks'];
+const resolvedStatuses = new Set(['completed', 'cancelled', 'canceled']);
+const parentCompletionGuidance = 'If parentCloseSuggested is true, tell the user the goal still needs to be closed and ask whether to mark it Done, unless they already authorized closing it.';
+
+function isResolved(record) {
+  return resolvedStatuses.has(record.status) || (!record.status && Boolean(record.completedDate));
+}
+
+function parentCloseSuggested(goal) {
+  if (isResolved(goal)) return false;
+  const descendants = childFields.flatMap(field => Array.isArray(goal[field]) ? goal[field] : []);
+  for (let index = 0; index < descendants.length; index++) {
+    const item = descendants[index];
+    if (!item || !isResolved(item)) return false;
+    for (const field of childFields) {
+      if (Array.isArray(item[field])) descendants.push(...item[field]);
+    }
+  }
+  return descendants.length > 0;
+}
+
 const supportedVersions = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const identifier = {type:'string', pattern:'^[a-zA-Z0-9_-]{1,128}$'};
 const date = {type:'string',format:'date'};
@@ -25,7 +46,7 @@ const tools = [
   },
   {
     name:'list_timeline',
-    description:'List goals, milestones and tasks in an authorized Orbit workspace.',
+    description:'List goals, milestones and tasks in an authorized Orbit workspace. A parentCloseSuggested flag means the goal is open and all its milestones, tasks, and subtasks are resolved.',
     inputSchema:{type:'object', properties:{workspace:identifier, offset:{type:'integer', minimum:0, maximum:5000}},additionalProperties:false},
     annotations:{readOnlyHint:true}
   },
@@ -81,7 +102,8 @@ export async function onRequest({request, env}) {
     return result({
       protocolVersion:supportedVersions.includes(requested)?requested:supportedVersions[0],
       capabilities:{tools:{}},
-      serverInfo:{name:'orbit-timeline',version:'0.3.0'}
+      serverInfo:{name:'orbit-timeline',version:'0.3.1'},
+      instructions:parentCompletionGuidance
     });
   }
   if (rpc.method === 'ping') return result({});
@@ -95,6 +117,14 @@ export async function onRequest({request, env}) {
     const payload = name==='plan_timeline' ? await planTimeline(invoke,env,token,args) : await invoke(env,token,name,args);
     if(payload.error==='invalid_token')return unauthorized();
     if(payload.error)return result({isError:true,content:[{type:'text',text:payload.error}]});
+    if(name==='list_timeline' && Array.isArray(payload.goals)){
+      payload.goals=payload.goals.map(goal=>parentCloseSuggested(goal)?{...goal,parentCloseSuggested:true}:goal);
+    }
+    if(['update_timeline_task_status','update_timeline_milestone_status'].includes(name) &&
+       payload.status==='completed'){
+      payload.followUp={goal:args.goal,
+        instruction:'Read this parent goal and check parentCloseSuggested. '+parentCompletionGuidance};
+    }
     return result({content:[{type:'text',text:JSON.stringify(payload)}]});
   }catch{
     return result({isError:true,content:[{type:'text',text:'Orbit could not complete the request.'}]});
