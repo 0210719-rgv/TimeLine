@@ -15,6 +15,12 @@ const tools = [
     description:'Add one task to a TimeLine goal. Read the goal revision first. Reuse the same taskId for a retry of the same requested task.',
     inputSchema:{type:'object',properties:{workspace:identifier,goal:identifier,taskId:identifier,title:{type:'string',minLength:1,maxLength:200},revision:{type:'integer',minimum:1}},required:['goal','taskId','title','revision'],additionalProperties:false},
     annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}
+  },
+  {
+    name:'update_timeline_task_status',
+    description:'Update one existing TimeLine task, including milestone tasks. Use completed for Done. Read the goal revision first. Requires permission to update task status.',
+    inputSchema:{type:'object',properties:{workspace:identifier,goal:identifier,taskId:identifier,status:{type:'string',enum:['planned','active','completed']},revision:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER}},required:['goal','taskId','status','revision'],additionalProperties:false},
+    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}
   }
 ];
 const headers = {'Cache-Control':'private, no-store'};
@@ -43,7 +49,7 @@ export async function onRequest({request, env}) {
     return result({
       protocolVersion:supportedVersions.includes(requested)?requested:supportedVersions[0],
       capabilities:{tools:{}},
-      serverInfo:{name:'orbit-timeline',version:'0.1.0'}
+      serverInfo:{name:'orbit-timeline',version:'0.2.0'}
     });
   }
   if (rpc.method === 'ping') return result({});

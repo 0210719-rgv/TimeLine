@@ -39,3 +39,9 @@ The dry run prints an inventory and validation results without printing record t
 4. Add safe write API, audit trail and restore testing. Then add Project Control Center, integrate existing timeline and Field, and deploy authenticated previews.
 
 No existing repository files were changed by this package.
+
+## Orbit MCP task status updates
+
+For an existing Orbit deployment, apply `v2/migrations/assistant_update_task_status.sql` **after** the earlier assistant migrations and **before** deploying the updated Pages app. This migration adds a separate, default-off status permission; it does not change existing grants or tasks. Back up the database and verify the migration in staging first.
+
+Refresh the connector's tool list after deployment. Reauthorize the connector and enable **Allow [assistant] to update task status** for the selected workspace. Existing connections can still read and, if already authorized, add tasks. For **Done**, first call `list_timeline` for the goal revision, then use `update_timeline_task_status` with that goal and task ID, `status: "completed"`, and the revision. The tool updates exactly one task (including milestone tasks), not the goal or milestone. Re-read on conflicts.
