@@ -53,7 +53,16 @@ function safeColor(value){return /^#[0-9a-f]{3,8}$/i.test(value||'')?value:'#647
     if(init<0)throw Error('Legacy roadmap initialization missing');
     source=source.slice(0,init)+`let initialized=false;
 window.addEventListener('message',event=>{
-  if(event.origin!==location.origin||event.source!==parent||event.data?.type!=='timeline-data'||!Array.isArray(event.data.rows))return;
+  if(event.origin!==location.origin||event.source!==parent)return;
+  if(event.data?.type==='timeline-goal-status-result'){
+    const button=$('[data-goal-status-id]');
+    if(button?.dataset.goalStatusId===event.data.id){
+      button.disabled=false;
+      $('#goal-status-feedback').textContent=event.data.error;
+    }
+    return;
+  }
+  if(event.data?.type!=='timeline-data'||!Array.isArray(event.data.rows))return;
   loadData(event.data.rows);
   if(!initialized){
     state.filters.domains=allDomainIds();
@@ -68,7 +77,25 @@ parent.postMessage({type:'timeline-ready'},location.origin);
     source=source.replace("  wireMilestoneDetailItems();",`  const editButton=document.createElement('button');
   editButton.type='button';editButton.textContent='Edit goal';
   editButton.addEventListener('click',()=>parent.postMessage({type:'timeline-edit',id:goal.id},location.origin));
-  $('#detail-content').prepend(editButton);
+  const statusButton=document.createElement('button');
+  statusButton.type='button';
+  statusButton.className='nav-button';
+  statusButton.dataset.goalStatusId=goal.id;
+  statusButton.textContent=isCompleted(goal)?'Reopen':'Mark as done';
+  const feedback=document.createElement('p');
+  feedback.hidden=true;
+  feedback.setAttribute('role','status');
+  feedback.id='goal-status-feedback';
+  statusButton.addEventListener('click',()=>{
+    statusButton.disabled=true;
+    feedback.hidden=false;
+    feedback.textContent='Saving…';
+    parent.postMessage({type:'timeline-goal-status',id:goal.id,completed:!isCompleted(goal)},location.origin);
+  });
+  const actions=document.createElement('div');
+  actions.className='timeline-view-actions';
+  actions.append(statusButton,editButton);
+  $('#detail-content').prepend(actions,feedback);
   wireMilestoneDetailItems();`);
     for(const field of ['domain.id','domain.emoji','u.id','u.emoji','b.id','b.emoji','s','p','goal.id','item.goal.id','base.emoji',"goal.emoji || ''","base?.emoji || ''","idea.emoji || '💡'"]){
       // Escape document-controlled template values in markup.
