@@ -76,10 +76,11 @@ export async function oauth({request,env}) {
      if(typeof body.workspace!=='string'||!/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(body.workspace))return reply({},400);
      if(await database(env,'/rest/v1/rpc/orbit_has_access',{bearer,data:{app:'timeline'}})!==true)return reply({},403);
      const code=random('oc_');
-     await broker(env,body.updateGoalStatus===true?'issue_orbit_assistant_code_v3':'issue_orbit_assistant_code_v2',{
+     const allowStructure=body.createStructure===true;
+     await broker(env,allowStructure?'issue_orbit_assistant_code_v4':body.updateGoalStatus===true?'issue_orbit_assistant_code_v3':'issue_orbit_assistant_code_v2',{
        owner_id:user.id,workspace:body.workspace,client:findClient(params.get('client_id')).id,allow_task:body.write===true,
        allow_status:body.updateStatus===true,
-       ...(body.updateGoalStatus===true?{allow_goal_status:true}:{}),
+       ...(allowStructure||body.updateGoalStatus===true?{allow_goal_status:body.updateGoalStatus===true}:{}),
        redirect_target:params.get('redirect_uri'),pkce_challenge:params.get('code_challenge'),code_hash:await hash(code)
      });
      next.searchParams.set('code',code);
@@ -111,5 +112,6 @@ export async function oauth({request,env}) {
 }
 export async function invoke(env,token,operation,input) {
  if(!/^oa_[A-Za-z0-9_-]{43}$/.test(token))return {error:'invalid_token'};
- return broker(env,'orbit_assistant_tool',{token_hash_input:await hash(token),operation,input});
+ const rpc=operation==='create_timeline_goal'||operation==='create_timeline_milestone'?'orbit_assistant_create_structure':'orbit_assistant_tool';
+ return broker(env,rpc,{token_hash_input:await hash(token),operation,input});
 }
