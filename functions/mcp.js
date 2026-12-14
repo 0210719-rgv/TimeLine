@@ -7,6 +7,14 @@ const identifier = {type:'string', pattern:'^[a-zA-Z0-9_-]{1,128}$'};
 const date = {type:'string',format:'date'};
 const tools = [
   {
+    name:'list_timeline_changes',
+    description:'Read Orbit goal history for a UTC time window. Compare before and after to identify task and milestone additions, edits, and completions. Paginate in increments of 25, keeping the returned until timestamp as the upper bound. Maximum window is 31 days.',
+    inputSchema:{type:'object',properties:{workspace:identifier,since:{type:'string',format:'date-time'},
+      until:{type:'string',format:'date-time'},offset:{type:'integer',minimum:0,maximum:5000}},
+      required:['since'],additionalProperties:false},
+    annotations:{readOnlyHint:true}
+  },
+  {
     name:'plan_timeline',
     description:'Find open TimeLine work for a local date window without returning full workspace context. Use the user’s local calendar date as asOf. Include candidates to find recently unblocked work or work that can be started early.',
     inputSchema:{type:'object',properties:{workspace:identifier,owner:identifier,asOf:date,from:date,to:date,
