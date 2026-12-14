@@ -1,9 +1,20 @@
+import {planTimeline} from '../v2/src/timeline-plan.mjs';
 import {configured, invoke, unauthorized, protectedResource, issuer, reply} from '../v2/src/assistant-oauth.mjs';
 
 const orbitOrigin = 'https://orbit-foundation.timeline-7xu.pages.dev';
 const supportedVersions = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const identifier = {type:'string', pattern:'^[a-zA-Z0-9_-]{1,128}$'};
+const date = {type:'string',format:'date'};
 const tools = [
+  {
+    name:'plan_timeline',
+    description:'Find open TimeLine work for a local date window without returning full workspace context. Use the user’s local calendar date as asOf. Include candidates to find recently unblocked work or work that can be started early.',
+    inputSchema:{type:'object',properties:{workspace:identifier,owner:identifier,asOf:date,from:date,to:date,
+      kinds:{type:'array',items:{type:'string',enum:['goal','milestone','task','subtask']},minItems:1},
+      includeOverdue:{type:'boolean'},includeCandidates:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:50}},
+      required:['asOf','from','to'],additionalProperties:false},
+    annotations:{readOnlyHint:true}
+  },
   {
     name:'list_timeline',
     description:'List goals, milestones and tasks in an authorized Orbit workspace.',
@@ -73,7 +84,7 @@ export async function onRequest({request, env}) {
     return error(-32602,'Unknown tool or invalid arguments',rpc.id);
   }
   try {
-    const payload = await invoke(env,token,name,args);
+    const payload = name==='plan_timeline' ? await planTimeline(invoke,env,token,args) : await invoke(env,token,name,args);
     if(payload.error==='invalid_token')return unauthorized();
     if(payload.error)return result({isError:true,content:[{type:'text',text:payload.error}]});
     return result({content:[{type:'text',text:JSON.stringify(payload)}]});
