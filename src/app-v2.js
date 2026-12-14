@@ -370,6 +370,15 @@ function renderPeriodColumn(period, goals) {
   `;
 }
 
+function dateAccentColor(record) {
+  const identity = String(record.id || record.title || '');
+  let hash = 2166136261;
+  for (const character of identity) {
+    hash = Math.imul(hash ^ character.codePointAt(0), 16777619);
+  }
+  return `hsl(${(hash >>> 0) % 360} 76% 65%)`;
+}
+
 function renderGoalCard(goal, period) {
   const m = maps();
   const baseChips = (goal.bases || []).slice(0, 2).map((id) => {
@@ -395,7 +404,7 @@ function renderGoalCard(goal, period) {
   ].filter(Boolean);
 
   return `
-    <article class="goal-card${startAccent}${targetAccent}${isCompleted(goal) ? ' is-completed' : ''}" data-goal-id="${goal.id}">
+    <article class="goal-card${startAccent}${targetAccent}${isCompleted(goal) ? ' is-completed' : ''}" style="--date-accent:${dateAccentColor(goal)}" data-goal-id="${goal.id}">
       <h3 class="goal-title">${goal.emoji || ''} ${escapeHtml(goal.title)}</h3>
       <p class="goal-summary">${escapeHtml(goal.summary || '')}</p>
       ${dates.length ? `<p class="goal-summary">${dates.join(' · ')}</p>` : ''}
@@ -491,26 +500,31 @@ function goalOverlapsPeriod(goal, period) {
 
 function buildMonthlyItems(goals, months) {
   const output = Object.fromEntries(months.map((month) => [month.key, []]));
-  const allowed = new Set(months.map((month) => month.key));
 
   goals.forEach((goal) => {
-    const addDateItem = (date, label, type, id, item) => {
-      if (!date || !showTimelineItem(item)) return;
-      const key = date.slice(0, 7);
-      if (!allowed.has(key)) return;
-      output[key].push({ date, label, type, id, goal, completed: isCompleted(item) });
+    const addDateItems = (record, type) => {
+      if (!showTimelineItem(record)) return;
+      const startMonth = record.startDate?.slice(0, 7);
+      const targetMonth = record.targetDate?.slice(0, 7);
+      for (const key of new Set([startMonth, targetMonth])) {
+        if (!key || !Object.hasOwn(output, key)) continue;
+        output[key].push({
+          record, type, goal,
+          start: key === startMonth ? record.startDate : '',
+          target: key === targetMonth ? record.targetDate : ''
+        });
+      }
     };
 
-    addDateItem(goal.startDate, `Start: ${goal.title}`, 'goal-start', `${goal.id}::start`, goal);
-    addDateItem(goal.targetDate, `Target: ${goal.title}`, 'goal-target', `${goal.id}::target`, goal);
+    addDateItems(goal, 'goal');
 
     (goal.milestones || []).forEach((milestone) => {
-      addDateItem(milestone.targetDate, milestone.title, 'milestone', milestone.id, milestone);
+      addDateItems(milestone, 'milestone');
     });
 
     tasksForGoal(goal).forEach((task) => {
-      addDateItem(task.targetDate, task.title, 'task', task.id, task);
-      (task.subtasks || []).forEach((subtask) => addDateItem(subtask.targetDate, subtask.title, 'subtask', subtask.id, subtask));
+      addDateItems(task, 'task');
+      (task.subtasks || []).forEach((subtask) => addDateItems(subtask, 'subtask'));
     });
   });
 
@@ -521,21 +535,31 @@ function renderMonthColumn(month, items) {
   return `
     <section class="month-card">
       <h3>${escapeHtml(month.short)}</h3>
-      ${items.map((item) => `
-        <div class="month-item${item.completed ? ' is-completed' : ''}" data-goal-id="${item.goal.id}" data-item-id="${escapeHtml(item.id || '')}" data-item-type="${escapeHtml(item.type)}" data-target-date="${escapeHtml(item.date || '')}">
-          <strong>${iconForItemType(item.type)} ${escapeHtml(item.label)}</strong><br />
-          <small>${escapeHtml(item.date)} · ${escapeHtml(item.goal.domain)}</small>
-          ${item.completed ? renderDoneBadge() : ''}
-        </div>
-      `).join('') || '<p class="goal-summary">No items this month.</p>'}
+      ${items.map(renderMonthlyDateCard).join('') || '<p class="goal-summary">No items this month.</p>'}
     </section>
+  `;
+}
+
+function renderMonthlyDateCard(item) {
+  const {record, start, target, type} = item;
+  const completed = isCompleted(record);
+  const startAccent = start ? ' has-start-date' : '';
+  const targetAccent = target ? ' has-target-date' : '';
+  const dates = [start, target].filter(Boolean);
+  const kind = start && target ? 'Start &amp; Target' : start ? 'Start' : 'Target';
+  return `
+    <div class="month-item${startAccent}${targetAccent}${completed ? ' is-completed' : ''}" style="--date-accent:${dateAccentColor(record)}" data-goal-id="${item.goal.id}" data-item-id="${escapeHtml(record.id || '')}" data-item-type="${escapeHtml(type)}" data-target-date="${escapeHtml(target)}">
+      <span class="month-item-kind">${kind}</span>
+      <strong>${iconForItemType(type)} ${escapeHtml(record.title)}</strong><br />
+      <small>${escapeHtml([...new Set(dates)].join(' → '))} · ${escapeHtml(item.goal.domain)}</small>
+      ${completed ? renderDoneBadge() : ''}
+    </div>
   `;
 }
 
 function iconForItemType(type) {
   return {
-    'goal-start': '▶',
-    'goal-target': '🎯',
+    goal: '▶',
     milestone: '◆',
     task: '☐',
     subtask: '◦'
@@ -637,7 +661,7 @@ function navigateToMilestone(detailItem) {
 
   setTimeout(() => {
     const goalSelector = `.month-item[data-goal-id="${CSS.escape(goalId)}"]`;
-    const exactSelector = detailItemId ? `${goalSelector}[data-item-id="${CSS.escape(detailItemId)}"]` : '';
+    const exactSelector = detailItemId ? `${goalSelector}[data-item-id="${CSS.escape(detailItemId)}"][data-target-date="${CSS.escape(targetDate)}"]` : '';
     const candidates = Array.from(document.querySelectorAll(goalSelector));
     const match = (exactSelector ? document.querySelector(exactSelector) : null)
       || candidates.find((item) => (item.dataset.targetDate || '').startsWith(monthKey))
