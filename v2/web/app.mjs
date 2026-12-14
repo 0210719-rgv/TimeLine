@@ -439,6 +439,10 @@ function renderIntegrations(){
       write.type='checkbox';
       const label=text('label','Allow '+platform.name+' to add tasks');
       label.prepend(write);
+      const updateStatus=document.createElement('input');
+      updateStatus.type='checkbox';
+      const statusLabel=text('label','Allow '+platform.name+' to update task status');
+      statusLabel.prepend(updateStatus);
       const approve=text('button','Connect '+platform.name);
       const deny=text('button','Deny');
       approve.disabled=!selector.options.length;
@@ -446,7 +450,7 @@ function renderIntegrations(){
         approve.disabled=true;
         deny.disabled=true;
         try{
-          const next=await api.assistantConsent({authorization:authorization.toString(),workspace:selector.value,write:write.checked,deny:denied});
+          const next=await api.assistantConsent({authorization:authorization.toString(),workspace:selector.value,write:write.checked,updateStatus:updateStatus.checked,deny:denied});
           const target=new URL(next.url);
           if(!platform.callbacks.includes(target.origin+target.pathname))throw Error('Unexpected callback');
           location.assign(target.href);
@@ -454,7 +458,7 @@ function renderIntegrations(){
       };
       approve.onclick=()=>decide(false);
       deny.onclick=()=>decide(true);
-      card.append(text('h2','Connect '+platform.name+' to TimeLine'),text('p',platform.name+' can read goals, milestones and tasks in the workspace you select. Adding tasks is optional. Manage or revoke the connection here.'),selector,label,approve,deny,feedback);
+      card.append(text('h2','Connect '+platform.name+' to TimeLine'),text('p',platform.name+' can read goals, milestones and tasks in the workspace you select. Adding tasks and updating task status are optional and can be enabled separately. Manage or revoke the connection here.'),selector,label,statusLabel,approve,deny,feedback);
     }else{
       const list=text('ul','');
       card.append(text('h2','Assistant connections'),feedback,list);
@@ -463,7 +467,7 @@ function renderIntegrations(){
         if(!card.isConnected)return;
         feedback.textContent=connections.length?'':'No assistant connections.';
         for(const connection of connections){
-          const item=text('li',(platforms[connection.client_id]?.name||'Assistant')+' · '+(connection.can_add_task?'Read and add tasks':'Read only'));
+          const item=text('li',(platforms[connection.client_id]?.name||'Assistant')+' · '+(['Read',...(connection.can_add_task?['add tasks']:[]),...(connection.can_update_task_status?['update task status']:[])].join(' · ')));
           const revoke=text('button','Disconnect');
           revoke.onclick=async()=>{
             revoke.disabled=true;
