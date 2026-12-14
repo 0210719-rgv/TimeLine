@@ -370,9 +370,11 @@ function renderGoalCard(goal) {
   const milestones = goal.milestones || [];
   const completed = milestones.filter(isCompleted).length;
   const tasks = tasksForGoal(goal);
+  const startAccent = goal.startDate ? ' has-start-date' : '';
+  const targetAccent = goal.targetDate ? ' has-target-date' : '';
 
   return `
-    <article class="goal-card${isCompleted(goal) ? ' is-completed' : ''}" data-goal-id="${goal.id}">
+    <article class="goal-card${startAccent}${targetAccent}${isCompleted(goal) ? ' is-completed' : ''}" data-goal-id="${goal.id}">
       <h3 class="goal-title">${goal.emoji || ''} ${escapeHtml(goal.title)}</h3>
       <p class="goal-summary">${escapeHtml(goal.summary || '')}</p>
       <div class="chips">
