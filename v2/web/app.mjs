@@ -497,6 +497,10 @@ function renderIntegrations(){
       updateGoalStatus.type='checkbox';
       const goalStatusLabel=text('label','Allow '+platform.name+' to update goal and milestone status');
       goalStatusLabel.prepend(updateGoalStatus);
+      const createStructure=document.createElement('input');
+      createStructure.type='checkbox';
+      const structureLabel=text('label','Allow '+platform.name+' to create goals and milestones');
+      structureLabel.prepend(createStructure);
       const approve=text('button','Connect '+platform.name);
       const deny=text('button','Deny');
       approve.disabled=!selector.options.length;
@@ -504,7 +508,7 @@ function renderIntegrations(){
         approve.disabled=true;
         deny.disabled=true;
         try{
-          const next=await api.assistantConsent({authorization:authorization.toString(),workspace:selector.value,write:write.checked,updateStatus:updateStatus.checked,updateGoalStatus:updateGoalStatus.checked,deny:denied});
+          const next=await api.assistantConsent({authorization:authorization.toString(),workspace:selector.value,write:write.checked,updateStatus:updateStatus.checked,updateGoalStatus:updateGoalStatus.checked,createStructure:createStructure.checked,deny:denied});
           const target=new URL(next.url);
           if(!platform.callbacks.includes(target.origin+target.pathname))throw Error('Unexpected callback');
           location.assign(target.href);
@@ -512,7 +516,7 @@ function renderIntegrations(){
       };
       approve.onclick=()=>decide(false);
       deny.onclick=()=>decide(true);
-      card.append(text('h2','Connect '+platform.name+' to TimeLine'),text('p',platform.name+' can read goals, milestones and tasks in the workspace you select. Write permissions are optional and can be enabled separately. Manage or revoke the connection here.'),selector,label,statusLabel,goalStatusLabel,approve,deny,feedback);
+      card.append(text('h2','Connect '+platform.name+' to TimeLine'),text('p',platform.name+' can read goals, milestones and tasks in the workspace you select. Write permissions are optional and can be enabled separately. Manage or revoke the connection here.'),selector,label,statusLabel,goalStatusLabel,structureLabel,approve,deny,feedback);
     }else{
       const list=text('ul','');
       card.append(text('h2','Assistant connections'),feedback,list);
@@ -521,7 +525,7 @@ function renderIntegrations(){
         if(!card.isConnected)return;
         feedback.textContent=connections.length?'':'No assistant connections.';
         for(const connection of connections){
-          const item=text('li',(platforms[connection.client_id]?.name||'Assistant')+' · '+(['Read',...(connection.can_add_task?['add tasks']:[]),...(connection.can_update_task_status?['update task status']:[]),...(connection.can_update_goal_status?['update goal and milestone status']:[])].join(' · ')));
+          const item=text('li',(platforms[connection.client_id]?.name||'Assistant')+' · '+(['Read',...(connection.can_add_task?['add tasks']:[]),...(connection.can_update_task_status?['update task status']:[]),...(connection.can_update_goal_status?['update goal and milestone status']:[]),...(connection.can_create_structure?['create goals and milestones']:[])].join(' · ')));
           const revoke=text('button','Disconnect');
           revoke.onclick=async()=>{
             revoke.disabled=true;

@@ -45,3 +45,11 @@ No existing repository files were changed by this package.
 For an existing Orbit deployment, apply `v2/migrations/assistant_update_task_status.sql` **after** the earlier assistant migrations and **before** deploying the updated Pages app. This migration adds a separate, default-off status permission; it does not change existing grants or tasks. Back up the database and verify the migration in staging first.
 
 Refresh the connector's tool list after deployment. Reauthorize the connector and enable **Allow [assistant] to update task status** for the selected workspace. Existing connections can still read and, if already authorized, add tasks. For **Done**, first call `list_timeline` for the goal revision, then use `update_timeline_task_status` with that goal and task ID, `status: "completed"`, and the revision. The tool updates exactly one task (including milestone tasks), not the goal or milestone. Re-read on conflicts.
+
+## Orbit MCP goal and milestone creation
+
+Apply `v2/migrations/assistant_create_timeline_structure.sql` after the assistant goal/status migrations and before deploying updated Pages functions or consent UI. Validate in staging. Existing authorizations keep their grants; creation is independently opt-in at **Allow [assistant] to create goals and milestones**. Refresh the connector's available tools after deployment and reauthorize to grant creation.
+
+- `create_timeline_goal`: create a planned top-level goal (a project in the TimeLine data model), providing a stable goal ID, title and domain.
+- `create_timeline_milestone`: add a planned milestone to an open goal, providing its current revision and a stable milestone ID. Re-read the parent goal after a revision conflict.
+- Both creation tools accept optional summary, start date, and target date. Retries reuse the same ID and fields. Existing records aren't overwritten. Use the existing add-task permission and tool for tasks.

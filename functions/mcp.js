@@ -50,6 +50,19 @@ const tools = [
     inputSchema:{type:'object', properties:{workspace:identifier, offset:{type:'integer', minimum:0, maximum:5000}},additionalProperties:false},
     annotations:{readOnlyHint:true}
   },
+  ...['goal','milestone'].map(kind=>{
+    const milestone=kind==='milestone';
+    return {
+      name:`create_timeline_${kind}`,
+      description:`Create one planned TimeLine ${kind} in the authorized workspace. Requires permission to create goals and milestones. Reuse the same ID for retries.${milestone?' Read the parent goal revision first.':''}`,
+      inputSchema:{type:'object',properties:{workspace:identifier,goal:identifier,
+        ...(milestone?{milestoneId:identifier,revision:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER}}:{domain:identifier}),
+        title:{type:'string',minLength:1,maxLength:200},summary:{type:'string',maxLength:2000},
+        startDate:date,targetDate:date},required:['goal','title',...(milestone?['milestoneId','revision']:['domain'])],
+        additionalProperties:false},
+      annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}
+    };
+  }),
   {
     name:'add_timeline_task',
     description:'Add one task to a TimeLine goal. Read the goal revision first. Reuse the same taskId for a retry of the same requested task.',
@@ -102,7 +115,7 @@ export async function onRequest({request, env}) {
     return result({
       protocolVersion:supportedVersions.includes(requested)?requested:supportedVersions[0],
       capabilities:{tools:{}},
-      serverInfo:{name:'orbit-timeline',version:'0.3.1'},
+      serverInfo:{name:'orbit-timeline',version:'0.4.0'},
       instructions:parentCompletionGuidance
     });
   }
