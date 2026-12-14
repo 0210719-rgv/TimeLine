@@ -41,6 +41,8 @@ declare
   task_id text := input->>'taskId';
   title text := btrim(input->>'title');
   page_offset integer;
+  changes_since timestamptz;
+  changes_until timestamptz;
   milestone_id text := input->>'milestoneId';
   requested_status text := input->>'status';
   task_path text[];
@@ -66,6 +68,45 @@ begin
   perform set_config('request.jwt.claim.role','authenticated',true);
   if not app_private.can_access(connection.workspace_id) or public.orbit_has_access('timeline') is not true then
     return jsonb_build_object('error','forbidden');
+  end if;
+  if operation = 'list_timeline_changes' then
+    if coalesce(input->>'since','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?Z$'
+       or (input ? 'until' and coalesce(input->>'until','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?Z$')
+       or (input ? 'offset' and (jsonb_typeof(input->'offset') is distinct from 'number'
+          or coalesce(input->>'offset','') !~ '^[0-9]{1,4}$')) then
+      return jsonb_build_object('error','invalid_input');
+    end if;
+    begin
+      changes_since := (input->>'since')::timestamptz;
+      changes_until := coalesce((input->>'until')::timestamptz,clock_timestamp());
+      page_offset := coalesce((input->>'offset')::integer,0);
+    exception when data_exception then
+      return jsonb_build_object('error','invalid_input');
+    end;
+    if changes_until <= changes_since or changes_until > clock_timestamp()
+       or changes_until - changes_since > interval '31 days' or page_offset > 5000 then
+      return jsonb_build_object('error','invalid_input');
+    end if;
+    return (
+      select jsonb_build_object('workspace',connection.workspace_id,'since',changes_since,
+        'until',to_char(changes_until at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'offset',page_offset,'changes',
+        coalesce(jsonb_agg(jsonb_build_object(
+          'goal',h.document_id,'revision',h.revision,'changedAt',h.changed_at,
+          'type',case when h.archived and not coalesce(p.archived,false) then 'archived'
+            when not h.archived and p.archived then 'restored'
+            when h.revision=1 then 'created' else 'updated' end,
+          'before',nullif((select jsonb_object_agg(k,v) from jsonb_each(p.body) x(k,v)
+            where k in ('title','status','startDate','targetDate','completedDate','priority','ownerIds','participantIds','dependencies','tasks','milestones')),'null'::jsonb),
+          'after',(select jsonb_object_agg(k,v) from jsonb_each(h.body) x(k,v)
+            where k in ('title','status','startDate','targetDate','completedDate','priority','ownerIds','participantIds','dependencies','tasks','milestones')))
+          order by h.changed_at,h.document_id,h.revision),'[]'::jsonb))
+      from (select * from public.timeline_document_history history
+        where history.workspace_id=connection.workspace_id and history.collection='goals'
+          and history.changed_at > changes_since and history.changed_at <= changes_until
+        order by history.changed_at,history.document_id,history.revision limit 25 offset page_offset) h
+      left join public.timeline_document_history p on p.workspace_id=h.workspace_id
+        and p.collection=h.collection and p.document_id=h.document_id and p.revision=h.revision-1
+    );
   end if;
   if operation = 'list_timeline' then
     page_offset := coalesce((input->>'offset')::integer,0);
