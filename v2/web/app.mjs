@@ -40,14 +40,21 @@ if(roadmap){
 async function changeRoadmapGoalStatus(message,recipient){
   const currentWorkspace=workspace;
   const row=rows.find(r=>r.collection==='goals'&&r.document_id===message.id&&!r.archived);
-  const completed=row?.body.status==='completed'||(!row?.body.status&&Boolean(row?.body.completedDate));
-  const reply=error=>recipient.postMessage({type:'timeline-goal-status-result',id:message.id,error},location.origin);
-  if(!row||typeof message.completed!=='boolean'||completed===message.completed){
+  const milestones=row?.body.milestones;
+  const record=message.milestoneId===undefined?row?.body:
+    Array.isArray(milestones)?milestones.find(item=>item.id===message.milestoneId):undefined;
+  const completed=record?.status==='completed'||(!record?.status&&Boolean(record?.completedDate));
+  const reply=error=>recipient.postMessage({type:'timeline-goal-status-result',id:message.id,milestoneId:message.milestoneId,error},location.origin);
+  if(!record||typeof message.completed!=='boolean'||completed===message.completed){
     reply('The goal changed. Refresh TimeLine and try again.');
     return;
   }
   try{
-    await api.save(currentWorkspace,{...row,body:{...row.body,status:message.completed?'completed':'active'}});
+    const status=message.completed?'completed':'active';
+    const body=message.milestoneId===undefined?{...row.body,status}:{...row.body,
+      milestones:milestones.map(item=>item===record?{...item,status,
+        completedDate:message.completed?new Date().toISOString().slice(0,10):null}:item)};
+    await api.save(currentWorkspace,{...row,body});
   }catch(error){
     reply(error.message);
     return;
