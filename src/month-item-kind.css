@@ -1,29 +1,21 @@
 .goal-card.has-start-date,
-.month-item[data-item-type="goal-start"] {
-  border-left: 4px solid #38bdf8;
+.month-item.has-start-date {
+  border-left: 4px solid var(--date-accent, #7dd3fc);
 }
 
 .goal-card.has-target-date,
-.month-item[data-item-type="goal-target"] {
-  border-right: 4px solid #fbbf24;
+.month-item.has-target-date {
+  border-right: 4px solid var(--date-accent, #7dd3fc);
 }
 
 .month-item-kind {
   display: block;
   margin-bottom: 5px;
-  color: var(--muted);
+  color: var(--date-accent, var(--muted));
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-
-.month-item.month-item-start .month-item-kind {
-  color: #7dd3fc;
-}
-
-.month-item.month-item-target .month-item-kind {
-  color: #fcd34d;
 }
 
 .goal-card.is-completed,
