@@ -1,13 +1,9 @@
-.month-item {
-  border-left: 4px solid transparent;
+.month-item[data-item-type="goal-start"] {
+  border-left: 4px solid #38bdf8;
 }
 
-.month-item.month-item-start {
-  border-left-color: #38bdf8;
-}
-
-.month-item.month-item-target {
-  border-left-color: #fbbf24;
+.month-item[data-item-type="goal-target"] {
+  border-right: 4px solid #fbbf24;
 }
 
 .month-item-kind {
@@ -26,4 +22,43 @@
 
 .month-item.month-item-target .month-item-kind {
   color: #fcd34d;
+}
+
+.goal-card.is-completed,
+.month-item.is-completed {
+  background: color-mix(in srgb, var(--surface) 72%, var(--bg));
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.goal-card.is-completed:hover,
+.month-item.is-completed:hover {
+  color: var(--text);
+}
+
+.chip.done-badge {
+  display: inline-flex;
+  color: #bbf7d0;
+  background: #19382e;
+  font-weight: 700;
+}
+
+.month-item .done-badge {
+  margin-left: 6px;
+}
+
+.timeline-view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.timeline-completed-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  cursor: pointer;
+  white-space: nowrap;
 }
