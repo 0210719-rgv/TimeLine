@@ -1,9 +1,28 @@
+import {planTimeline} from '../v2/src/timeline-plan.mjs';
 import {configured, invoke, unauthorized, protectedResource, issuer, reply} from '../v2/src/assistant-oauth.mjs';
 
 const orbitOrigin = 'https://orbit-foundation.timeline-7xu.pages.dev';
 const supportedVersions = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const identifier = {type:'string', pattern:'^[a-zA-Z0-9_-]{1,128}$'};
+const date = {type:'string',format:'date'};
 const tools = [
+  {
+    name:'list_timeline_changes',
+    description:'Read Orbit goal history for a UTC time window. Compare before and after to identify task and milestone additions, edits, and completions. Paginate in increments of 25, keeping the returned until timestamp as the upper bound. Maximum window is 31 days.',
+    inputSchema:{type:'object',properties:{workspace:identifier,since:{type:'string',format:'date-time'},
+      until:{type:'string',format:'date-time'},offset:{type:'integer',minimum:0,maximum:5000}},
+      required:['since'],additionalProperties:false},
+    annotations:{readOnlyHint:true}
+  },
+  {
+    name:'plan_timeline',
+    description:'Find open TimeLine work for a local date window without returning full workspace context. Use the user’s local calendar date as asOf. Include candidates to find recently unblocked work or work that can be started early.',
+    inputSchema:{type:'object',properties:{workspace:identifier,owner:identifier,asOf:date,from:date,to:date,
+      kinds:{type:'array',items:{type:'string',enum:['goal','milestone','task','subtask']},minItems:1},
+      includeOverdue:{type:'boolean'},includeCandidates:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:50}},
+      required:['asOf','from','to'],additionalProperties:false},
+    annotations:{readOnlyHint:true}
+  },
   {
     name:'list_timeline',
     description:'List goals, milestones and tasks in an authorized Orbit workspace.',
@@ -21,7 +40,20 @@ const tools = [
     description:'Update one existing TimeLine task, including milestone tasks. Use completed for Done. Read the goal revision first. Requires permission to update task status.',
     inputSchema:{type:'object',properties:{workspace:identifier,goal:identifier,taskId:identifier,status:{type:'string',enum:['planned','active','completed']},revision:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER}},required:['goal','taskId','status','revision'],additionalProperties:false},
     annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}
-  }
+  },
+  ...['goal','milestone'].map(kind=>{
+    const milestone=kind==='milestone';
+    return {
+      name:`update_timeline_${kind}_status`,
+      description:`Update one existing TimeLine ${kind}. Read the goal revision first. Requires permission to update goal and milestone status. Child records keep their own status.`,
+      inputSchema:{type:'object',properties:{workspace:identifier,goal:identifier,
+        ...(milestone?{milestoneId:identifier}:{}),
+        status:{type:'string',enum:['planned','active','completed']},
+        revision:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER}},
+        required:['goal',...(milestone?['milestoneId']:[]),'status','revision'],additionalProperties:false},
+      annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}
+    };
+  })
 ];
 const headers = {'Cache-Control':'private, no-store'};
 
@@ -49,7 +81,7 @@ export async function onRequest({request, env}) {
     return result({
       protocolVersion:supportedVersions.includes(requested)?requested:supportedVersions[0],
       capabilities:{tools:{}},
-      serverInfo:{name:'orbit-timeline',version:'0.2.0'}
+      serverInfo:{name:'orbit-timeline',version:'0.3.0'}
     });
   }
   if (rpc.method === 'ping') return result({});
@@ -60,7 +92,7 @@ export async function onRequest({request, env}) {
     return error(-32602,'Unknown tool or invalid arguments',rpc.id);
   }
   try {
-    const payload = await invoke(env,token,name,args);
+    const payload = name==='plan_timeline' ? await planTimeline(invoke,env,token,args) : await invoke(env,token,name,args);
     if(payload.error==='invalid_token')return unauthorized();
     if(payload.error)return result({isError:true,content:[{type:'text',text:payload.error}]});
     return result({content:[{type:'text',text:JSON.stringify(payload)}]});

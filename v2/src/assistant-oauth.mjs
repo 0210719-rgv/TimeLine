@@ -76,9 +76,10 @@ export async function oauth({request,env}) {
      if(typeof body.workspace!=='string'||!/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(body.workspace))return reply({},400);
      if(await database(env,'/rest/v1/rpc/orbit_has_access',{bearer,data:{app:'timeline'}})!==true)return reply({},403);
      const code=random('oc_');
-     await broker(env,'issue_orbit_assistant_code_v2',{
+     await broker(env,body.updateGoalStatus===true?'issue_orbit_assistant_code_v3':'issue_orbit_assistant_code_v2',{
        owner_id:user.id,workspace:body.workspace,client:findClient(params.get('client_id')).id,allow_task:body.write===true,
        allow_status:body.updateStatus===true,
+       ...(body.updateGoalStatus===true?{allow_goal_status:true}:{}),
        redirect_target:params.get('redirect_uri'),pkce_challenge:params.get('code_challenge'),code_hash:await hash(code)
      });
      next.searchParams.set('code',code);
