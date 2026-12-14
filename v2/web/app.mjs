@@ -6,8 +6,23 @@ let api, rows=[], active=null, workspace=null, loadVersion=0;
 const login=$('#login'), app=$('#app'), dialog=$('#editor'), edit=$('#edit');
 const field=n=>edit.elements.namedItem(n);
 const roadmap=$('#roadmap'), manager=$('#record-manager'), switchView=$('#switch-view');
-function sendRoadmap(){
-  if(roadmap?.contentWindow && workspace && rows.some(row=>row.collection==='config'&&!row.archived)) roadmap.contentWindow.postMessage({type:'timeline-data',rows},location.origin);
+let preferenceUserId=null, showingCompleted;
+function completedPreferenceKey(){
+  return preferenceUserId&&workspace ? 'orbit:timeline:show-completed:'+preferenceUserId+':'+workspace : null;
+}
+function restoreCompletedPreference(){
+  showingCompleted=undefined;
+  const key=completedPreferenceKey();
+  if(!key)return;
+  try{
+    const saved=localStorage.getItem(key);
+    if(saved==='true'||saved==='false')showingCompleted=saved==='true';
+  }catch{}
+}
+function sendRoadmap(background=false){
+  if(roadmap?.contentWindow && workspace && rows.some(row=>row.collection==='config'&&!row.archived)){
+    roadmap.contentWindow.postMessage({type:'timeline-data',rows,showCompleted:showingCompleted,background:background===true},location.origin);
+  }
 }
 function showRoadmap(){
   if(!roadmap)return;
@@ -25,6 +40,11 @@ if(roadmap){
     if(event.origin!==location.origin||event.source!==roadmap.contentWindow||!workspace)return;
     const message=event.data;
     if(message?.type==='timeline-ready')sendRoadmap();
+    if(message?.type==='timeline-show-completed'&&typeof message.value==='boolean'){
+      showingCompleted=message.value;
+      const key=completedPreferenceKey();
+      if(key)try{localStorage.setItem(key,String(showingCompleted));}catch{}
+    }
     if(message?.type==='timeline-edit'){
       const row=rows.find(r=>r.collection==='goals'&&r.document_id===message.id&&!r.archived);
       if(row)open(row);
@@ -692,11 +712,41 @@ recovery.onsubmit=async e=>{
   catch(e){status(e.message);}
   finally{button.disabled=false;}
 };
-async function load(){contextVersion++;contextRemote=null;contextRefresh.disabled=false;if(!workspace)return;const v=++loadVersion;const next=await api.documents(workspace);if(v!==loadVersion)return;rows=next;render();sendRoadmap();renderHome();status(`${rows.length} records loaded from Supabase`);}
+async function load({background=false}={}){
+  const currentWorkspace=workspace;
+  if(!currentWorkspace)return;
+  const version=background?loadVersion:++loadVersion;
+  const next=await api.documents(currentWorkspace);
+  if(version!==loadVersion||currentWorkspace!==workspace)return;
+  if(!background)++loadVersion;
+  if(background&&next.length===rows.length&&next.every((row,index)=>{
+    const previous=rows[index];
+    return row.collection===previous.collection&&row.document_id===previous.document_id&&
+      row.revision===previous.revision&&row.archived===previous.archived;
+  }))return;
+  contextVersion++;contextRemote=null;contextRefresh.disabled=false;
+  rows=next;render();sendRoadmap(background);renderHome();
+  if(!contextPanel.hidden)renderContext();
+  status(`${rows.length} records loaded from Supabase`);
+}
+
+let syncingTimeline=false;
+async function syncTimeline(){
+  if(syncingTimeline||!signedIn||!timelineAccess||!workspace||document.hidden||
+    (app.hidden&&home.hidden&&contextPanel.hidden))return;
+  syncingTimeline=true;
+  try{await load({background:true});}
+  catch{} // Retry on the next visible refresh.
+  finally{syncingTimeline=false;}
+}
+window.setInterval(syncTimeline,15000);
+window.addEventListener('focus',syncTimeline);
+window.addEventListener('online',syncTimeline);
+document.addEventListener('visibilitychange',syncTimeline);
 function render(){const root=$('#records');root.replaceChildren();const q=$('#search').value.toLowerCase();const list=rows.filter(r=>r.collection===$('#collection').value&&(!r.archived||$('#archived').checked)&&JSON.stringify(r.body).toLowerCase().includes(q)).sort((a,b)=>(a.body.targetDate||'9999').localeCompare(b.body.targetDate||'9999'));for(const r of list){const card=document.createElement('article');card.append(text('h3',r.body.title||r.document_id),text('p',r.body.summary),text('p',[r.body.status,r.body.targetDate,r.archived?'Archived':null].filter(Boolean).join(' · ')));if(r.collection==='goals')card.append(text('p',`${r.body.milestones?.length||0} milestones · ${r.body.tasks?.length||0} tasks`));const button=text('button','Open');button.onclick=()=>open(r);card.append(button);root.append(card);}if(!list.length)root.append(text('p','No records in this collection.'));}
 function syncFields(){field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
 function open(row){active=structuredClone(row);syncFields();$('#archive').hidden=!row.revision;$('#archive').textContent=row.archived?'Restore':'Archive';$('#edit-error').textContent='';dialog.showModal();}
-function logout(){clearIntegrationDraft();contextVersion++;contextRemote=null;contextRefresh.disabled=false;contextKind.value='all';contextSearch.value='';contextResults.replaceChildren();contextStatus.textContent='';clearAccount();api.signOut();++loadVersion;rows=[];workspace=null;active=null;timelineAccess=false;fieldAccess=false;longevityAccess=false;closeField();clearJournal();if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
+function logout(){clearIntegrationDraft();contextVersion++;contextRemote=null;contextRefresh.disabled=false;contextKind.value='all';contextSearch.value='';contextResults.replaceChildren();contextStatus.textContent='';clearAccount();api.signOut();++loadVersion;rows=[];workspace=null;preferenceUserId=null;showingCompleted=undefined;active=null;timelineAccess=false;fieldAccess=false;longevityAccess=false;closeField();clearJournal();if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
 login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button[type=submit]')||login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;finishCredentialForm(login);app.hidden=false;document.body.classList.add('signed-in');showRoadmap();await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};
 const loginObserver=new MutationObserver(()=>{forgot.hidden=login.hidden;});
 loginObserver.observe(login,{attributes:true,attributeFilter:['hidden']});
@@ -705,11 +755,13 @@ async function enterWorkspace(){
     [timelineAccess,fieldAccess,longevityAccess]=await Promise.all([api.hasAppAccess('timeline'),api.hasAppAccess('field'),api.hasAppAccess('longevity')]);
     await api.ensureWorkspace();
   }else timelineAccess=true;
-  const memberships=await api.workspaces();
+  const [memberships,person]=await Promise.all([api.workspaces(),api.account().catch(()=>null)]);
   if(!memberships.length)throw Error('No workspace membership yet. Contact the workspace owner.');
   $('#workspace').replaceChildren();
   for(const w of memberships){const option=text('option',w.name);option.value=w.id;$('#workspace').append(option);}
   workspace=memberships[0].id;
+  preferenceUserId=person?.id??null;
+  restoreCompletedPreference();
   if(timelineAccess)await load();else status('Your Orbit account is ready. Explore the application plans.');
   signedIn=true;renderRoute();
 }
@@ -721,7 +773,7 @@ login.onsubmit=async event=>{
 };
 orbitLogout.onclick=()=>{logout();signedIn=false;navigate('/');};
 renderRoute();
-$('#logout').onclick=()=>{logout();signedIn=false;renderRoute();};$('#refresh').onclick=()=>load().catch(e=>status(e.message));$('#workspace').onchange=()=>{closeField();clearJournal();workspace=$('#workspace').value;rows=[];if(roadmap)roadmap.src='/roadmap.html';render();load().catch(e=>status(e.message));};for(const id of ['collection','search','archived'])$('#'+id).oninput=render;
+$('#logout').onclick=()=>{logout();signedIn=false;renderRoute();};$('#refresh').onclick=()=>load().catch(e=>status(e.message));$('#workspace').onchange=()=>{closeField();clearJournal();workspace=$('#workspace').value;restoreCompletedPreference();rows=[];if(roadmap)roadmap.src='/roadmap.html';render();load().catch(e=>status(e.message));};for(const id of ['collection','search','archived'])$('#'+id).oninput=render;
 $('#new').onclick=()=>{const id=crypto.randomUUID();open({document_id:id,collection:$('#collection').value,revision:0,body:{id,title:'',summary:'',status:'planned'}});};
 $('#cancel').onclick=()=>dialog.close();$('#apply-json').onclick=()=>{try{const body=JSON.parse(field('json').value);if(!body||Array.isArray(body)||body.id!==active.document_id)throw Error('Document ID must not change');active.body=body;syncFields();$('#edit-error').textContent='';}catch(e){$('#edit-error').textContent=e.message;}};
 async function save(archive){const buttons=[...edit.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);try{const body={...active.body,title:field('title').value.trim(),summary:field('summary').value,status:field('status').value,targetDate:field('targetDate').value||null};if(!body.title)throw Error('Title is required');await api.save(workspace,{...active,body,archived:archive});dialog.close();await load();}catch(e){$('#edit-error').textContent=e.message;status(e.message);}finally{buttons.forEach(b=>b.disabled=false);}}

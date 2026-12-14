@@ -49,6 +49,8 @@ for(const name of assets){
 }
 function safeColor(value){return /^#[0-9a-f]{3,8}$/i.test(value||'')?value:'#64748b';}
 `+source.slice(end);
+    source=source.replace('state.showCompleted = event.currentTarget.checked;', `state.showCompleted = event.currentTarget.checked;
+    parent.postMessage({type:'timeline-show-completed',value:state.showCompleted},location.origin);`);
     const init=source.indexOf('async function init()');
     if(init<0)throw Error('Legacy roadmap initialization missing');
     source=source.slice(0,init)+`let initialized=false;
@@ -64,14 +66,28 @@ window.addEventListener('message',event=>{
     return;
   }
   if(event.data?.type!=='timeline-data'||!Array.isArray(event.data.rows))return;
+  const detailPanel=$('#detail-panel');
+  const detailId=event.data.background&&detailPanel?.classList.contains('open')
+    ?detailPanel.querySelector('[data-goal-status-id]')?.dataset.goalStatusId:undefined;
+  const previousGoal=state.goals.find(goal=>goal.id===detailId);
   loadData(event.data.rows);
   if(!initialized){
+    if(typeof event.data.showCompleted==='boolean')state.showCompleted=event.data.showCompleted;
     state.filters.domains=allDomainIds();
     setupFilters();setupNavigation();
     document.querySelector('.new-goal-button')?.addEventListener('click',()=>parent.postMessage({type:'timeline-new'},location.origin));
     initialized=true;
   }
-  closeDetail();renderWithScrollPreserved();
+  renderWithScrollPreserved();
+  if(detailId){
+    const goal=state.goals.find(candidate=>candidate.id===detailId);
+    if(!goal)closeDetail();
+    else if(JSON.stringify(previousGoal)!==JSON.stringify(goal)){
+      const scrollTop=detailPanel.scrollTop;
+      openDetail(goal);
+      detailPanel.scrollTop=scrollTop;
+    }
+  }else if(!event.data.background)closeDetail();
 });
 parent.postMessage({type:'timeline-ready'},location.origin);
 `;
