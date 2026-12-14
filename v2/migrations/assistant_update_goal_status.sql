@@ -74,7 +74,9 @@ begin
       select jsonb_build_object('workspace',connection.workspace_id,'offset',page_offset,
         'goals',coalesce(jsonb_agg(jsonb_build_object('id',d.document_id,'revision',d.revision,
         'title',d.body->'title','status',d.body->'status','targetDate',d.body->'targetDate',
-        'tasks',d.body->'tasks','milestones',d.body->'milestones') order by d.document_id),'[]'::jsonb))
+        'startDate',d.body->'startDate','completedDate',d.body->'completedDate',
+        'priority',d.body->'priority','ownerIds',d.body->'ownerIds','participantIds',d.body->'participantIds',
+        'dependencies',d.body->'dependencies','tasks',d.body->'tasks','milestones',d.body->'milestones') order by d.document_id),'[]'::jsonb))
       from (select document_id,revision,body from public.timeline_documents
         where workspace_id = connection.workspace_id and collection='goals' and not archived
         order by document_id limit 25 offset page_offset) d
