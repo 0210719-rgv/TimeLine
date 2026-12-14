@@ -55,7 +55,8 @@ function safeColor(value){return /^#[0-9a-f]{3,8}$/i.test(value||'')?value:'#647
 window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==parent)return;
   if(event.data?.type==='timeline-goal-status-result'){
-    const button=$('[data-goal-status-id]');
+    const button=[...document.querySelectorAll('[data-goal-status-id]')].find(candidate=>
+      candidate.dataset.goalStatusId===event.data.id&&candidate.dataset.milestoneId===event.data.milestoneId);
     if(button?.dataset.goalStatusId===event.data.id){
       button.disabled=false;
       $('#goal-status-feedback').textContent=event.data.error;
@@ -96,7 +97,45 @@ parent.postMessage({type:'timeline-ready'},location.origin);
   actions.className='timeline-view-actions';
   actions.append(statusButton,editButton);
   $('#detail-content').prepend(actions,feedback);
+  for(const item of document.querySelectorAll('#detail-content .milestone-list li')){
+    const milestone=(goal.milestones||[]).find(candidate=>candidate.id===item.dataset.detailItemId);
+    if(!milestone)continue;
+    item.removeAttribute('role');
+    item.removeAttribute('tabindex');
+    const hint=item.querySelector('.detail-item-hint');
+    if(hint){
+      const navigate=document.createElement('button');
+      navigate.type='button';
+      navigate.className='nav-button';
+      navigate.textContent='Show on timeline';
+      navigate.addEventListener('keydown',event=>event.stopPropagation());
+      hint.replaceWith(navigate);
+    }
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='nav-button';
+    button.dataset.goalStatusId=goal.id;
+    button.dataset.milestoneId=milestone.id;
+    button.textContent=isCompleted(milestone)?'Reopen milestone':'Mark milestone as done';
+    button.addEventListener('keydown',event=>event.stopPropagation());
+    button.addEventListener('click',event=>{
+      event.stopPropagation();
+      button.disabled=true;
+      feedback.hidden=false;
+      feedback.textContent='Saving…';
+      parent.postMessage({type:'timeline-goal-status',id:goal.id,milestoneId:milestone.id,completed:!isCompleted(milestone)},location.origin);
+    });
+    item.append(button);
+  }
   wireMilestoneDetailItems();`);
+    source=source.replace('      if (goal) openDetail(goal);', `      if (!goal) return;
+      openDetail(goal);
+      if (item.dataset.itemType === 'milestone') {
+        const button = [...document.querySelectorAll('[data-milestone-id]')].find(
+          candidate => candidate.dataset.milestoneId === item.dataset.itemId
+        );
+        button?.focus();
+      }`);
     for(const field of ['domain.id','domain.emoji','u.id','u.emoji','b.id','b.emoji','s','p','goal.id','item.goal.id','base.emoji',"goal.emoji || ''","base?.emoji || ''","idea.emoji || '💡'"]){
       // Escape document-controlled template values in markup.
       source=source.replaceAll('${'+field+'}','${escapeHtml('+field+')}');
