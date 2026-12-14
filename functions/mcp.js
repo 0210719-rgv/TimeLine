@@ -1,5 +1,6 @@
+import {addTask, editingTools, editTimeline, validEditInput} from '../v2/src/timeline-edit.mjs';
 import {planTimeline} from '../v2/src/timeline-plan.mjs';
-import {configured, invoke, unauthorized, protectedResource, issuer, reply} from '../v2/src/assistant-oauth.mjs';
+import {configured, invoke, editDocuments, unauthorized, protectedResource, issuer, reply} from '../v2/src/assistant-oauth.mjs';
 
 const orbitOrigin = 'https://orbit-foundation.timeline-7xu.pages.dev';
 const childFields = ['milestones', 'tasks', 'subtasks'];
@@ -50,12 +51,8 @@ const tools = [
     inputSchema:{type:'object', properties:{workspace:identifier, offset:{type:'integer', minimum:0, maximum:5000}},additionalProperties:false},
     annotations:{readOnlyHint:true}
   },
-  {
-    name:'add_timeline_task',
-    description:'Add one task to a TimeLine goal. Read the goal revision first. Reuse the same taskId for a retry of the same requested task.',
-    inputSchema:{type:'object',properties:{workspace:identifier,goal:identifier,taskId:identifier,title:{type:'string',minLength:1,maxLength:200},revision:{type:'integer',minimum:1}},required:['goal','taskId','title','revision'],additionalProperties:false},
-    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}
-  },
+  addTask,
+  ...editingTools,
   {
     name:'update_timeline_task_status',
     description:'Update one existing TimeLine task, including milestone tasks. Use completed for Done. Read the goal revision first. Requires permission to update task status.',
@@ -102,7 +99,7 @@ export async function onRequest({request, env}) {
     return result({
       protocolVersion:supportedVersions.includes(requested)?requested:supportedVersions[0],
       capabilities:{tools:{}},
-      serverInfo:{name:'orbit-timeline',version:'0.3.1'},
+      serverInfo:{name:'orbit-timeline',version:'0.4.0'},
       instructions:parentCompletionGuidance
     });
   }
@@ -114,9 +111,27 @@ export async function onRequest({request, env}) {
     return error(-32602,'Unknown tool or invalid arguments',rpc.id);
   }
   try {
-    const payload = name==='plan_timeline' ? await planTimeline(invoke,env,token,args) : await invoke(env,token,name,args);
+    const isAdd = name==='add_timeline_task';
+    const editTool = isAdd ? addTask : editingTools.find(tool=>tool.name===name);
+    if(editTool&&!validEditInput(editTool.inputSchema,args))return error(-32602,'Invalid editing arguments',rpc.id);
+    const legacyAdd = isAdd&&Object.keys(args).every(key=>key==='workspace'||addTask.inputSchema.required.includes(key));
+    let payload;
+    if(name==='plan_timeline') payload=await planTimeline(invoke,env,token,args);
+    else if(editTool&&!legacyAdd) payload=await editTimeline(
+      (operation,ids,writes)=>editDocuments(env,token,args.workspace,operation,ids,writes),name,args);
+    else {
+      payload=await invoke(env,token,name,args);
+      if(name==='update_timeline_task_status'&&payload.error==='not_found'){
+        payload=await editTimeline(
+          (operation,ids,writes)=>editDocuments(env,token,args.workspace,operation,ids,writes),name,args);
+      }
+    }
     if(payload.error==='invalid_token')return unauthorized();
-    if(payload.error)return result({isError:true,content:[{type:'text',text:payload.error}]});
+    const guidance={forbidden:'Reconnect Orbit and allow editing or domain management for this workspace.',
+      conflict:'Read the latest revision and retry only if the change is still needed.',
+      domain_in_use:'This domain is referenced by TimeLine records. Reassign them before deleting it.'};
+    if(payload.error)return result({isError:true,content:[{type:'text',
+      text:payload.error+(editTool&&guidance[payload.error]?' — '+guidance[payload.error]:'')}]});
     if(name==='list_timeline' && Array.isArray(payload.goals)){
       payload.goals=payload.goals.map(goal=>parentCloseSuggested(goal)?{...goal,parentCloseSuggested:true}:goal);
     }
