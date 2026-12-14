@@ -281,7 +281,7 @@ function renderTimeline(root) {
   }
 
   const matchingGoals = filteredGoals();
-  const periods = [...new Set(matchingGoals.map((goal) => goal.periodLabel))].sort(sortPeriods);
+  const periods = timelinePeriods(matchingGoals);
   const goals = matchingGoals.filter(showTimelineItem);
 
   root.innerHTML = `
@@ -297,7 +297,7 @@ function renderTimeline(root) {
     </div>
     <div class="timeline-scroll">
       <div class="timeline-grid">
-        ${periods.map((period) => renderPeriodColumn(period, goals.filter((goal) => goal.periodLabel === period))).join('')}
+        ${periods.map((period) => renderPeriodColumn(period, goals.filter((goal) => goalBelongsToPeriod(goal, period)))).join('')}
       </div>
     </div>
   `;
@@ -345,16 +345,32 @@ function sortPeriods(a, b) {
   return firstYear(a) - firstYear(b);
 }
 
+function timelinePeriods(goals) {
+  const periods = new Set(goals.map((goal) => goal.periodLabel));
+  const coveredYears = new Set([...periods].flatMap(yearsFromPeriod));
+  for (const goal of goals) {
+    for (const date of [goal.startDate, goal.targetDate]) {
+      const year = yearOfDate(date);
+      if (year && !coveredYears.has(year)) periods.add(String(year));
+    }
+  }
+  return [...periods].sort(sortPeriods);
+}
+
+function goalBelongsToPeriod(goal, period) {
+  return goal.periodLabel === period || goalOverlapsPeriod(goal, period);
+}
+
 function renderPeriodColumn(period, goals) {
   return `
     <section class="year-column">
       <button class="year-button" data-period="${escapeHtml(period)}">${escapeHtml(period)}</button>
-      ${goals.map(renderGoalCard).join('') || '<div class="empty-state">No goals</div>'}
+      ${goals.map((goal) => renderGoalCard(goal, period)).join('') || '<div class="empty-state">No goals</div>'}
     </section>
   `;
 }
 
-function renderGoalCard(goal) {
+function renderGoalCard(goal, period) {
   const m = maps();
   const baseChips = (goal.bases || []).slice(0, 2).map((id) => {
     const base = m.bases[id];
@@ -370,13 +386,19 @@ function renderGoalCard(goal) {
   const milestones = goal.milestones || [];
   const completed = milestones.filter(isCompleted).length;
   const tasks = tasksForGoal(goal);
-  const startAccent = goal.startDate ? ' has-start-date' : '';
-  const targetAccent = goal.targetDate ? ' has-target-date' : '';
+  const years = yearsFromPeriod(period);
+  const startAccent = years.includes(yearOfDate(goal.startDate)) ? ' has-start-date' : '';
+  const targetAccent = years.includes(yearOfDate(goal.targetDate)) ? ' has-target-date' : '';
+  const dates = [
+    goal.startDate && `Start ${escapeHtml(goal.startDate)}`,
+    goal.targetDate && `Target ${escapeHtml(goal.targetDate)}`
+  ].filter(Boolean);
 
   return `
     <article class="goal-card${startAccent}${targetAccent}${isCompleted(goal) ? ' is-completed' : ''}" data-goal-id="${goal.id}">
       <h3 class="goal-title">${goal.emoji || ''} ${escapeHtml(goal.title)}</h3>
       <p class="goal-summary">${escapeHtml(goal.summary || '')}</p>
+      ${dates.length ? `<p class="goal-summary">${dates.join(' · ')}</p>` : ''}
       <div class="chips">
         ${isCompleted(goal) ? renderDoneBadge() : `<span class="chip">${escapeHtml(goal.status)}</span>`}
         <span class="chip">${escapeHtml(goal.priority)}</span>
@@ -390,7 +412,7 @@ function renderGoalCard(goal) {
 }
 
 function renderExpandedPeriod(root, period) {
-  const goals = filteredGoals().filter((goal) => goal.periodLabel === period || goalOverlapsPeriod(goal, period));
+  const goals = filteredGoals().filter((goal) => goalBelongsToPeriod(goal, period));
   const months = buildMonthsForPeriod(period, goals);
   const itemsByMonth = buildMonthlyItems(goals, months);
 
@@ -455,11 +477,15 @@ function buildMonthsForPeriod(period, goals) {
   }));
 }
 
+function yearOfDate(date) {
+  return Number(String(date || '').match(/^\d{4}(?=-)/)?.[0] || 0);
+}
+
 function goalOverlapsPeriod(goal, period) {
   const years = yearsFromPeriod(period);
   if (!years.length) return false;
-  const startYear = Number(String(goal.startDate || '').slice(0, 4));
-  const targetYear = Number(String(goal.targetDate || '').slice(0, 4));
+  const startYear = yearOfDate(goal.startDate);
+  const targetYear = yearOfDate(goal.targetDate);
   return years.some((year) => year === startYear || year === targetYear || (startYear && targetYear && year >= startYear && year <= targetYear));
 }
 
