@@ -25,6 +25,7 @@ const state = {
   reviews: [],
   view: 'timeline',
   selectedPeriod: null,
+  showCompleted: true,
   filters: {
     user: 'all',
     domains: [],
@@ -279,8 +280,9 @@ function renderTimeline(root) {
     return;
   }
 
-  const goals = filteredGoals();
-  const periods = [...new Set(goals.map((goal) => goal.periodLabel))].sort(sortPeriods);
+  const matchingGoals = filteredGoals();
+  const periods = [...new Set(matchingGoals.map((goal) => goal.periodLabel))].sort(sortPeriods);
+  const goals = matchingGoals.filter(showTimelineItem);
 
   root.innerHTML = `
     <div class="view-header">
@@ -288,7 +290,10 @@ function renderTimeline(root) {
         <h2>Timeline</h2>
         <p>Global roadmap by strategic periods. Click a period to expand into monthly execution.</p>
       </div>
-      <span class="chip">${goals.length} goals</span>
+      <div class="timeline-view-actions">
+        ${renderCompletedFilter()}
+        <span class="chip">${goals.length} goals</span>
+      </div>
     </div>
     <div class="timeline-scroll">
       <div class="timeline-grid">
@@ -304,6 +309,35 @@ function renderTimeline(root) {
     });
   });
   wireGoalCards();
+  wireCompletedFilter(root);
+}
+
+function isCompleted(item) {
+  return item.status === 'completed' || (!item.status && Boolean(item.completedDate));
+}
+
+function showTimelineItem(item) {
+  return state.showCompleted || !isCompleted(item);
+}
+
+function renderCompletedFilter() {
+  return `<label class="timeline-completed-filter"><input type="checkbox" id="show-completed" ${state.showCompleted ? 'checked' : ''}> Show completed</label>`;
+}
+
+function wireCompletedFilter(root) {
+  root.querySelector('#show-completed')?.addEventListener('change', (event) => {
+    state.showCompleted = event.currentTarget.checked;
+    renderWithScrollPreserved();
+    root.querySelector('#show-completed')?.focus({ preventScroll: true });
+  });
+}
+
+function renderDoneBadge() {
+  return '<span class="chip done-badge">✓ Done</span>';
+}
+
+function tasksForGoal(goal) {
+  return [...(goal.tasks || []), ...(goal.milestones || []).flatMap((milestone) => milestone.tasks || [])];
 }
 
 function sortPeriods(a, b) {
@@ -334,19 +368,21 @@ function renderGoalCard(goal) {
     .join('');
 
   const milestones = goal.milestones || [];
-  const completed = milestones.filter((item) => item.completedDate || item.status === 'completed').length;
+  const completed = milestones.filter(isCompleted).length;
+  const tasks = tasksForGoal(goal);
 
   return `
-    <article class="goal-card" data-goal-id="${goal.id}">
+    <article class="goal-card${isCompleted(goal) ? ' is-completed' : ''}" data-goal-id="${goal.id}">
       <h3 class="goal-title">${goal.emoji || ''} ${escapeHtml(goal.title)}</h3>
       <p class="goal-summary">${escapeHtml(goal.summary || '')}</p>
       <div class="chips">
-        <span class="chip">${escapeHtml(goal.status)}</span>
+        ${isCompleted(goal) ? renderDoneBadge() : `<span class="chip">${escapeHtml(goal.status)}</span>`}
         <span class="chip">${escapeHtml(goal.priority)}</span>
         ${baseChips}
       </div>
       <div class="user-bubbles">${userBubbles}</div>
       ${milestones.length ? `<p class="goal-summary">Milestones: ${completed}/${milestones.length}</p>` : ''}
+      ${tasks.length ? `<p class="goal-summary">Tasks done: ${tasks.filter(isCompleted).length}/${tasks.length}</p>` : ''}
     </article>
   `;
 }
@@ -363,7 +399,10 @@ function renderExpandedPeriod(root, period) {
           <h2>${escapeHtml(period)}</h2>
           <p>Monthly execution view. Multi-year periods show every month across the full range.</p>
         </div>
-        <button class="nav-button" id="back-to-global">← Global timeline</button>
+        <div class="timeline-view-actions">
+          ${renderCompletedFilter()}
+          <button class="nav-button" id="back-to-global">← Global timeline</button>
+        </div>
       </div>
       <div class="month-scroll">
         <div class="month-grid">
@@ -373,6 +412,7 @@ function renderExpandedPeriod(root, period) {
     </div>
   `;
 
+  wireCompletedFilter(root);
   $('#back-to-global')?.addEventListener('click', () => {
     state.selectedPeriod = null;
     render();
@@ -426,23 +466,23 @@ function buildMonthlyItems(goals, months) {
   const allowed = new Set(months.map((month) => month.key));
 
   goals.forEach((goal) => {
-    const addDateItem = (date, label, type, id) => {
-      if (!date) return;
+    const addDateItem = (date, label, type, id, item) => {
+      if (!date || !showTimelineItem(item)) return;
       const key = date.slice(0, 7);
       if (!allowed.has(key)) return;
-      output[key].push({ date, label, type, id, goal });
+      output[key].push({ date, label, type, id, goal, completed: isCompleted(item) });
     };
 
-    addDateItem(goal.startDate, `Start: ${goal.title}`, 'goal-start', `${goal.id}::start`);
-    addDateItem(goal.targetDate, `Target: ${goal.title}`, 'goal-target', `${goal.id}::target`);
+    addDateItem(goal.startDate, `Start: ${goal.title}`, 'goal-start', `${goal.id}::start`, goal);
+    addDateItem(goal.targetDate, `Target: ${goal.title}`, 'goal-target', `${goal.id}::target`, goal);
 
     (goal.milestones || []).forEach((milestone) => {
-      addDateItem(milestone.targetDate, milestone.title, 'milestone', milestone.id);
+      addDateItem(milestone.targetDate, milestone.title, 'milestone', milestone.id, milestone);
     });
 
-    (goal.tasks || []).forEach((task) => {
-      addDateItem(task.targetDate, task.title, 'task', task.id);
-      (task.subtasks || []).forEach((subtask) => addDateItem(subtask.targetDate, subtask.title, 'subtask', subtask.id));
+    tasksForGoal(goal).forEach((task) => {
+      addDateItem(task.targetDate, task.title, 'task', task.id, task);
+      (task.subtasks || []).forEach((subtask) => addDateItem(subtask.targetDate, subtask.title, 'subtask', subtask.id, subtask));
     });
   });
 
@@ -454,9 +494,10 @@ function renderMonthColumn(month, items) {
     <section class="month-card">
       <h3>${escapeHtml(month.short)}</h3>
       ${items.map((item) => `
-        <div class="month-item" data-goal-id="${item.goal.id}" data-item-id="${escapeHtml(item.id || '')}" data-item-type="${escapeHtml(item.type)}" data-target-date="${escapeHtml(item.date || '')}">
+        <div class="month-item${item.completed ? ' is-completed' : ''}" data-goal-id="${item.goal.id}" data-item-id="${escapeHtml(item.id || '')}" data-item-type="${escapeHtml(item.type)}" data-target-date="${escapeHtml(item.date || '')}">
           <strong>${iconForItemType(item.type)} ${escapeHtml(item.label)}</strong><br />
           <small>${escapeHtml(item.date)} · ${escapeHtml(item.goal.domain)}</small>
+          ${item.completed ? renderDoneBadge() : ''}
         </div>
       `).join('') || '<p class="goal-summary">No items this month.</p>'}
     </section>
