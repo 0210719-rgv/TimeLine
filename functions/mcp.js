@@ -21,7 +21,20 @@ const tools = [
     description:'Update one existing TimeLine task, including milestone tasks. Use completed for Done. Read the goal revision first. Requires permission to update task status.',
     inputSchema:{type:'object',properties:{workspace:identifier,goal:identifier,taskId:identifier,status:{type:'string',enum:['planned','active','completed']},revision:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER}},required:['goal','taskId','status','revision'],additionalProperties:false},
     annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}
-  }
+  },
+  ...['goal','milestone'].map(kind=>{
+    const milestone=kind==='milestone';
+    return {
+      name:`update_timeline_${kind}_status`,
+      description:`Update one existing TimeLine ${kind}. Read the goal revision first. Requires permission to update goal and milestone status. Child records keep their own status.`,
+      inputSchema:{type:'object',properties:{workspace:identifier,goal:identifier,
+        ...(milestone?{milestoneId:identifier}:{}),
+        status:{type:'string',enum:['planned','active','completed']},
+        revision:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER}},
+        required:['goal',...(milestone?['milestoneId']:[]),'status','revision'],additionalProperties:false},
+      annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}
+    };
+  })
 ];
 const headers = {'Cache-Control':'private, no-store'};
 
@@ -49,7 +62,7 @@ export async function onRequest({request, env}) {
     return result({
       protocolVersion:supportedVersions.includes(requested)?requested:supportedVersions[0],
       capabilities:{tools:{}},
-      serverInfo:{name:'orbit-timeline',version:'0.2.0'}
+      serverInfo:{name:'orbit-timeline',version:'0.3.0'}
     });
   }
   if (rpc.method === 'ping') return result({});
