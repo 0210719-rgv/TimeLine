@@ -31,7 +31,11 @@ function showRoadmap(){
   else sendRoadmap();
 }
 if(roadmap){
-  roadmap.addEventListener('load',sendRoadmap);
+  roadmap.addEventListener('load',()=>{
+    const doc=roadmap.contentDocument;
+    if(doc)doc.addEventListener('click',editTile,true);
+    sendRoadmap();
+  });
   switchView.onclick=()=>{
     if(roadmap.hidden)showRoadmap();
     else{roadmap.hidden=true;manager.hidden=false;switchView.textContent='Back to timeline';}
@@ -806,6 +810,106 @@ function render(){const root=$('#records');root.replaceChildren();const q=$('#se
 let activeWork=null;
 const taskAssignees = document.createElement('details');
 field('json').closest('details').before(taskAssignees);
+function editTile(event){
+  const tile=event.target.closest('#detail-content .detail-meta [data-goal-edit]');
+  if(!tile)return;
+  const key=tile.dataset.goalEdit;
+  const titles={startDate:'Start date',targetDate:'Target date',periodLabel:'Period',assignments:'Goal owners and participants',taskAssignments:'Task assignees',milestoneAssignments:'Milestone owners and participants'};
+  if(!Object.hasOwn(titles,key))return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const detail=tile.closest('#detail-content');
+  const previous=detail.querySelector('#inline-editor');
+  if(previous?.dataset.saving)return;
+  if(previous?.dataset.dirty){
+    previous.querySelector('[role="alert"]').textContent='Save or cancel your changes first.';
+    previous.scrollIntoView({block:'nearest'});
+    return;
+  }
+  previous?.remove();
+  const panel=text('section','');
+  panel.id='inline-editor';
+  panel.className='month-card';
+  const heading=text('h3',titles[key]);
+  const feedback=text('p','');
+  feedback.setAttribute('role','alert');
+  const cancel=text('button','Cancel');
+  cancel.type='button';
+  cancel.className='nav-button';
+  cancel.onclick=()=>{panel.remove();tile.querySelector('button')?.focus();};
+  panel.append(heading,feedback,cancel);
+  tile.closest('.detail-meta').after(panel);
+  try{
+    const id=detail.querySelector('[data-goal-status-id]')?.dataset.goalStatusId;
+    const row=rows.find(r=>r.collection==='goals'&&!r.archived&&r.document_id===id);
+    if(!row)throw Error('Goal unavailable. Refresh TimeLine.');
+    const current=workspace;
+    const draft=structuredClone(row);
+    const fields=text('div','');
+    const saveButton=text('button','Save');
+    saveButton.type='button';
+    saveButton.className='nav-button';
+    feedback.before(fields);
+    cancel.before(saveButton);
+    const dirty=()=>{panel.dataset.dirty='true';};
+    let input;
+    if(['startDate','targetDate','periodLabel'].includes(key)){
+      input=text('input','');
+      input.type=key==='periodLabel'?'text':'date';
+      input.maxLength=80;
+      input.className='nav-button';
+      input.setAttribute('aria-label',titles[key]);
+      input.value=draft.body[key]??'';
+      input.oninput=dirty;
+      fields.append(input);
+    }else{
+      renderPeople(draft,null,fields,key,dirty);
+      for(const button of fields.querySelectorAll('button')){
+        const name=button.textContent;
+        const paint=()=>{
+          const selected=button.getAttribute('aria-pressed')==='true';
+          button.className=selected?'nav-button active':'nav-button';
+          button.textContent=(selected?'✓ ':'')+name;
+        };
+        paint();
+        button.addEventListener('click',paint);
+      }
+      if(!fields.querySelector('button'))throw Error('No matching participants available.');
+    }
+    saveButton.onclick=async()=>{
+      if(current!==workspace||panel.dataset.saving)return;
+      if(input){
+        const value=input.value.trim();
+        if(!input.reportValidity())return;
+        if(key==='periodLabel'&&!value){feedback.textContent='Period is required.';return;}
+        draft.body[key]=value||null;
+        const {startDate,targetDate}=draft.body;
+        if(key!=='periodLabel'&&startDate&&targetDate&&startDate>targetDate){
+          feedback.textContent='Target date must be on or after the start date.';
+          return;
+        }
+      }
+      panel.dataset.saving='true';
+      const controls=panel.querySelectorAll('input,button');
+      controls.forEach(control=>control.disabled=true);
+      feedback.textContent='Saving…';
+      try{await api.save(current,draft);}
+      catch(error){
+        delete panel.dataset.saving;
+        controls.forEach(control=>control.disabled=false);
+        feedback.textContent=error.message;
+        return;
+      }
+      panel.remove();
+      if(workspace===current)try{await load({background:true});}catch{status('Saved. Refresh TimeLine to see the change.');}
+    };
+    (input||fields.querySelector('button')).focus({preventScroll:true});
+  }catch(error){
+    feedback.textContent=error.message;
+    panel.querySelectorAll('button').forEach(button=>button.disabled=button!==cancel);
+  }
+  panel.scrollIntoView({block:'nearest'});
+}
 function openPeople(row,group){
   const current=workspace;
   const draft=structuredClone(row);
