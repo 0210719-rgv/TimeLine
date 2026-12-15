@@ -48,7 +48,7 @@ if(roadmap){
     if(message?.type==='timeline-edit'){
       const row=rows.find(r=>r.collection==='goals'&&r.document_id===message.id&&!r.archived);
       if(row){
-        open(row);
+        if(!open(row,message.work))return;
         const requested=message.assignments===true?'assignments':message.field;
         if(['title','summary','status','startDate','targetDate','periodLabel'].includes(requested))field(requested).focus();
         if(['assignments','taskAssignments','milestoneAssignments'].includes(requested)){
@@ -803,6 +803,7 @@ participantForm.onsubmit=async event=>{
   finally{participantSubmit.disabled=false;}
 };
 function render(){const root=$('#records');root.replaceChildren();const q=$('#search').value.toLowerCase();const list=rows.filter(r=>r.collection===$('#collection').value&&(!r.archived||$('#archived').checked)&&JSON.stringify(r.body).toLowerCase().includes(q)).sort((a,b)=>(a.body.targetDate||'9999').localeCompare(b.body.targetDate||'9999'));for(const r of list){const card=document.createElement('article');card.append(text('h3',r.body.title||r.document_id),text('p',r.body.summary),text('p',[r.body.status,r.body.targetDate,r.archived?'Archived':null].filter(Boolean).join(' · ')));if(r.collection==='goals')card.append(text('p',`${r.body.milestones?.length||0} milestones · ${r.body.tasks?.length||0} tasks`));const button=text('button','Open');button.onclick=()=>open(r);card.append(button);root.append(card);}if(!list.length)root.append(text('p','No records in this collection.'));}
+let activeWork=null;
 const taskAssignees = document.createElement('details');
 field('json').closest('details').before(taskAssignees);
 function renderTaskAssignees(){
@@ -812,9 +813,10 @@ function renderTaskAssignees(){
   const renderPicker=(record,key,caption,group)=>{
     const label=text('label',caption);
     const picker=document.createElement('select');
-    picker.multiple=true;
+    picker.multiple=key!=='finalOwnerId';
     picker.dataset.assignmentGroup=group;
-    const selected=record[key]??[];
+    const selected=picker.multiple?(record[key]??[]):[record[key]].filter(Boolean);
+    if(!picker.multiple){const option=text('option','None');option.value='';picker.append(option);}
     for(const participant of roster){
       const option=text('option',participant.name);
       option.value=participant.id;
@@ -823,7 +825,7 @@ function renderTaskAssignees(){
     }
     picker.onchange=()=>{
       const unavailable=selected.filter(id=>!roster.some(person=>person.id===id));
-      record[key]=[...unavailable,...Array.from(picker.selectedOptions,option=>option.value)];
+      record[key]=picker.multiple?[...unavailable,...Array.from(picker.selectedOptions,option=>option.value)]:picker.value||null;
       field('json').value=JSON.stringify(active.body,null,2);
     };
     label.append(picker);
@@ -835,7 +837,13 @@ function renderTaskAssignees(){
       renderTasks(task.subtasks);
     }
   };
-  if(active.collection==='goals'){
+  if(activeWork?.kind==='task'){
+    renderPicker(activeWork.record,'assignedTo','Task assignees','taskAssignments');
+    renderPicker(activeWork.record,'finalOwnerId','Final owner','taskAssignments');
+  }else if(activeWork?.kind==='milestone'){
+    renderPicker(activeWork.record,'ownerIds','Milestone owners','milestoneAssignments');
+    renderPicker(activeWork.record,'participantIds','Milestone participants','milestoneAssignments');
+  }else if(active.collection==='goals'){
     renderPicker(active.body,'ownerIds','Goal owners','assignments');
     renderPicker(active.body,'participantIds','Goal participants','assignments');
     for(const milestone of active.body.milestones??[]){
@@ -848,8 +856,43 @@ function renderTaskAssignees(){
   }
   taskAssignees.hidden=taskAssignees.children.length===1;
 }
-function syncFields(){renderTaskAssignees();field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('startDate').closest('label').hidden=active.collection!=='goals';field('periodLabel').closest('label').hidden=active.collection!=='goals';field('startDate').value=active.body.startDate||'';field('periodLabel').value=active.body.periodLabel||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
-function open(row){active=structuredClone(row);syncFields();$('#archive').hidden=!row.revision;$('#archive').textContent=row.archived?'Restore':'Archive';$('#edit-error').textContent='';dialog.showModal();}
+function findEditableWork(body,work){
+  if(!work?.id)return null;
+  const milestones=body.milestones??[];
+  if(work.kind==='milestone')return milestones.find(item=>item.id===work.id);
+  if(work.kind!=='task')return null;
+  const tasks=[...(body.tasks??[]),...milestones.flatMap(item=>item.tasks??[])];
+  while(tasks.length){
+    const task=tasks.pop();
+    if(task.id===work.id)return task;
+    tasks.push(...(task.subtasks??[]));
+  }
+  return null;
+}
+function syncFields(){
+  const record=activeWork?.record??active.body;
+  renderTaskAssignees();
+  for(const key of ['title','summary','status','startDate','targetDate','periodLabel'])field(key).value=record[key]||'';
+  field('startDate').closest('label').hidden=active.collection!=='goals';
+  field('periodLabel').closest('label').hidden=Boolean(activeWork)||active.collection!=='goals';
+  field('json').closest('details').hidden=Boolean(activeWork);
+  field('json').value=JSON.stringify(active.body,null,2);
+}
+function open(row,work){
+  const draft=structuredClone(row);
+  const record=work?findEditableWork(draft.body,work):null;
+  if(work&&!record){status('This item is no longer available. Refresh TimeLine and try again.');return false;}
+  active=draft;
+  activeWork=record?{kind:work.kind,record}:null;
+  syncFields();
+  $('#edit-heading').textContent=activeWork?(activeWork.kind==='milestone'?'Edit milestone':'Edit task'):'Edit record';
+  taskAssignees.open=Boolean(activeWork);
+  $('#archive').hidden=Boolean(activeWork)||!row.revision;
+  $('#archive').textContent=row.archived?'Restore':'Archive';
+  $('#edit-error').textContent='';
+  dialog.showModal();
+  return true;
+}
 function logout(){clearIntegrationDraft();contextVersion++;contextRemote=null;contextRefresh.disabled=false;contextKind.value='all';contextSearch.value='';contextResults.replaceChildren();contextStatus.textContent='';clearAccount();api.signOut();++loadVersion;rows=[];workspace=null;preferenceUserId=null;showingCompleted=undefined;active=null;timelineAccess=false;fieldAccess=false;longevityAccess=false;closeField();clearJournal();if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
 login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button[type=submit]')||login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;finishCredentialForm(login);app.hidden=false;document.body.classList.add('signed-in');showRoadmap();await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};
 const loginObserver=new MutationObserver(()=>{forgot.hidden=login.hidden;});
@@ -880,7 +923,26 @@ renderRoute();
 $('#logout').onclick=()=>{logout();signedIn=false;renderRoute();};$('#refresh').onclick=()=>load().catch(e=>status(e.message));$('#workspace').onchange=()=>{closeField();clearJournal();workspace=$('#workspace').value;restoreCompletedPreference();rows=[];if(roadmap)roadmap.src='/roadmap.html';render();load().catch(e=>status(e.message));};for(const id of ['collection','search','archived'])$('#'+id).oninput=render;
 $('#new').onclick=()=>{const id=crypto.randomUUID();open({document_id:id,collection:$('#collection').value,revision:0,body:{id,title:'',summary:'',status:'planned'}});};
 $('#cancel').onclick=()=>dialog.close();$('#apply-json').onclick=()=>{try{const body=JSON.parse(field('json').value);if(!body||Array.isArray(body)||body.id!==active.document_id)throw Error('Document ID must not change');active.body=body;syncFields();$('#edit-error').textContent='';}catch(e){$('#edit-error').textContent=e.message;}};
-async function save(archive){const buttons=[...edit.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);try{const body={...active.body,title:field('title').value.trim(),summary:field('summary').value,status:field('status').value,targetDate:field('targetDate').value||null};if(!body.title)throw Error('Title is required');if(active.collection==='goals'&&(field('startDate').value||Object.hasOwn(active.body,'startDate')))body.startDate=field('startDate').value||null;if(active.collection==='goals'&&(field('periodLabel').value||Object.hasOwn(active.body,'periodLabel'))){body.periodLabel=field('periodLabel').value.trim();if(active.body.periodLabel&&!body.periodLabel)throw Error('Period is required');}if((body.startDate!==active.body.startDate||body.targetDate!==active.body.targetDate)&&body.startDate&&body.targetDate&&body.startDate>body.targetDate)throw Error('Target date must be on or after the start date');await api.save(workspace,{...active,body,archived:archive});dialog.close();await load();}catch(e){$('#edit-error').textContent=e.message;status(e.message);}finally{buttons.forEach(b=>b.disabled=false);}}
+async function save(archive){
+  const buttons=[...edit.querySelectorAll('button')];
+  buttons.forEach(button=>button.disabled=true);
+  try{
+    const original=activeWork?.record??active.body;
+    const updated={...original,title:field('title').value.trim(),summary:field('summary').value,status:field('status').value,targetDate:field('targetDate').value||null};
+    if(!updated.title)throw Error('Title is required');
+    if(active.collection==='goals'&&(field('startDate').value||Object.hasOwn(original,'startDate')))updated.startDate=field('startDate').value||null;
+    if(!activeWork&&active.collection==='goals'&&(field('periodLabel').value||Object.hasOwn(original,'periodLabel'))){
+      updated.periodLabel=field('periodLabel').value.trim();
+      if(original.periodLabel&&!updated.periodLabel)throw Error('Period is required');
+    }
+    if((updated.startDate!==original.startDate||updated.targetDate!==original.targetDate)&&updated.startDate&&updated.targetDate&&updated.startDate>updated.targetDate)throw Error('Target date must be on or after the start date');
+    if(activeWork)Object.assign(original,updated);
+    await api.save(workspace,{...active,body:activeWork?active.body:updated,archived:archive});
+    dialog.close();
+    await load();
+  }catch(error){$('#edit-error').textContent=error.message;status(error.message);}
+  finally{buttons.forEach(button=>button.disabled=false);}
+}
 edit.onsubmit=e=>{e.preventDefault();save(active.archived??false);};$('#archive').onclick=()=>save(!active.archived);
 if(api&&!recoveryToken){
   const button=login.querySelector('button[type=submit]');button.disabled=true;

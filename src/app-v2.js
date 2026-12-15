@@ -682,7 +682,7 @@ function openDetail(goal) {
     <h3>Milestones</h3>
     <ul class="milestone-list">${(goal.milestones || []).map((milestone) => renderMilestoneDetail(goal, milestone)).join('') || '<li>No milestones yet.</li>'}</ul>
     <h3>Tasks</h3>
-    <ul class="task-list">${taskEntries(goal).map(({ task }) => `<li><strong>${escapeHtml(task.title)}</strong><br><small>${escapeHtml(taskAssigneeLabel(task, m.users))} · ${escapeHtml(task.status)} · target ${escapeHtml(task.targetDate || '—')}</small></li>`).join('') || '<li>No tasks yet.</li>'}</ul>
+    <ul class="task-list">${taskEntries(goal).map(({ task }) => `<li data-edit-task-id="${escapeHtml(task.id || '')}"><strong>${escapeHtml(task.title)}</strong><br><small>${escapeHtml(taskAssigneeLabel(task, m.users))} · ${escapeHtml(task.status)} · target ${escapeHtml(task.targetDate || '—')}</small></li>`).join('') || '<li>No tasks yet.</li>'}</ul>
     <h3>Linked resources</h3>
     <ul class="task-list">${linkedResources.map((resource) => `<li><strong>${escapeHtml(resource.title)}</strong><br><small>${escapeHtml(resource.resourceType)} · ${escapeHtml(resource.status)}</small><p>${escapeHtml(resource.summary || '')}</p></li>`).join('') || '<li>No resources linked yet.</li>'}</ul>
     <h3>Decisions</h3>

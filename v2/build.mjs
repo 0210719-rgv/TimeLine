@@ -126,6 +126,21 @@ parent.postMessage({type:'timeline-ready'},location.origin);
   peopleButton.addEventListener('click',()=>parent.postMessage({type:'timeline-edit',id:goal.id,assignments:true},location.origin));
   actions.append(statusButton,editButton,peopleButton);
   $('#detail-content').prepend(actions,feedback);
+  function appendWorkEdit(item,kind,id){
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='nav-button';
+    button.textContent=kind==='milestone'?'Edit milestone':'Edit task';
+    button.addEventListener('keydown',event=>event.stopPropagation());
+    button.addEventListener('click',event=>{
+      event.stopPropagation();
+      parent.postMessage({type:'timeline-edit',id:goal.id,work:{kind,id}},location.origin);
+    });
+    item.append(' ',button);
+  }
+  for(const item of $('#detail-content').querySelectorAll('[data-edit-task-id]')){
+    if(item.dataset.editTaskId)appendWorkEdit(item,'task',item.dataset.editTaskId);
+  }
   for(const item of document.querySelectorAll('#detail-content .milestone-list li')){
     const milestone=(goal.milestones||[]).find(candidate=>candidate.id===item.dataset.detailItemId);
     if(!milestone)continue;
@@ -155,6 +170,7 @@ parent.postMessage({type:'timeline-ready'},location.origin);
       parent.postMessage({type:'timeline-goal-status',id:goal.id,milestoneId:milestone.id,completed:!isCompleted(milestone)},location.origin);
     });
     item.append(button);
+    if(milestone.id)appendWorkEdit(item,'milestone',milestone.id);
   }
   wireMilestoneDetailItems();`);
     source=source.replace('      if (goal) openDetail(goal);', `      if (!goal) return;
