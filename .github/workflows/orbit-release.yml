@@ -1,0 +1,89 @@
+name: Release Orbit
+
+on:
+  pull_request:
+    branches: [orbit-foundation]
+  push:
+    branches: [orbit-foundation]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test v2/tests/*.test.mjs
+
+  release:
+    if: github.event_name == 'push' && vars.ORBIT_RELEASE_ENABLED == 'true'
+    needs: verify
+    environment: orbit-production
+    concurrency:
+      group: orbit-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.75.0
+
+      - name: Check release configuration
+        shell: bash
+        env:
+          DATABASE_URL: ${{ secrets.ORBIT_SUPABASE_DB_URL }}
+          CF_TOKEN: ${{ secrets.ORBIT_CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ vars.ORBIT_CLOUDFLARE_ACCOUNT_ID }}
+          SUPABASE_URL: ${{ vars.ORBIT_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.ORBIT_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          : "${DATABASE_URL:?Missing ORBIT_SUPABASE_DB_URL}"
+          : "${CF_TOKEN:?Missing ORBIT_CLOUDFLARE_API_TOKEN}"
+          : "${CF_ACCOUNT:?Missing ORBIT_CLOUDFLARE_ACCOUNT_ID}"
+          : "${SUPABASE_URL:?Missing ORBIT_SUPABASE_URL}"
+          : "${SUPABASE_PUBLISHABLE_KEY:?Missing ORBIT_SUPABASE_PUBLISHABLE_KEY}"
+
+      - name: Build Orbit
+        env:
+          ORBIT_ACCOUNTS_ENABLED: '1'
+          SUPABASE_URL: ${{ vars.ORBIT_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.ORBIT_SUPABASE_PUBLISHABLE_KEY }}
+        run: node v2/build.mjs
+
+      - name: Apply pending Supabase migrations
+        shell: bash
+        env:
+          DATABASE_URL: ${{ secrets.ORBIT_SUPABASE_DB_URL }}
+          PGSSLMODE: require
+        run: |
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if to_regclass('public.timeline_documents') is null
+              or to_regprocedure('public.issue_orbit_assistant_code_v3(text,uuid,uuid,text,boolean,boolean,boolean,text,text,bytea)') is null
+            then
+              raise exception 'Orbit database does not have the expected legacy baseline';
+            end if;
+          end
+          $$;
+          SQL
+          supabase db push --db-url "$DATABASE_URL" --dry-run
+          supabase db push --db-url "$DATABASE_URL" --yes
+
+      - name: Deploy Orbit to Cloudflare Pages
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.ORBIT_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ORBIT_CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@3.114.17 pages deploy v2/dist --project-name=timeline --branch=orbit-foundation --commit-hash="$GITHUB_SHA"

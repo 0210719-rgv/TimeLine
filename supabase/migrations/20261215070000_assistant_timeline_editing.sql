@@ -1,4 +1,3 @@
-begin;
 
 alter table public.orbit_assistant_connections
   add column if not exists can_edit_timeline boolean not null default false,
@@ -129,4 +128,3 @@ revoke all on function public.orbit_assistant_edit_documents(text,bytea,text,tex
 grant execute on function public.orbit_assistant_edit_documents(text,bytea,text,text,text[],jsonb) to anon;
 
 notify pgrst,'reload schema';
-commit;
