@@ -528,7 +528,7 @@ select {
 .detail-meta [data-goal-edit] { padding: 0; display: flex; }
 .detail-meta .goal-field-button {
   position: relative;
-  padding: 10px 28px 10px 10px;
+  padding: 10px;
   min-height: 44px;
   border-radius: 12px;
 }
@@ -537,12 +537,6 @@ select {
   -webkit-user-select: none;
   touch-action: manipulation;
 }
-.detail-meta .goal-field-button::after {
-  content: '✎';
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  color: var(--muted);
-}
+
 .goal-field-button:hover { background: rgb(127 151 190 / 12%); }
 .goal-field-button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
