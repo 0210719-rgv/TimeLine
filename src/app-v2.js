@@ -360,17 +360,21 @@ function taskMatchesUser(task) {
   return user === 'all' || (task.assignedTo || []).includes(user) || task.finalOwnerId === user;
 }
 
+function taskAssigneeLabel(task, users) {
+  const people = [...new Set([...(task.assignedTo || []), task.finalOwnerId].filter(Boolean))]
+    .map((id) => users[id]?.name || id).join(', ');
+  return people ? `Assigned to ${people}` : 'Unassigned';
+}
+
 function renderTaskList(goals, { undatedOnly = false } = {}) {
   const users = maps().users;
   const items = goals.flatMap((goal) => taskEntries(goal)
     .filter(({ task }) => taskMatchesUser(task) && showTimelineItem(task))
     .filter(({ task }) => !undatedOnly || (!task.startDate && !task.targetDate))
     .map(({ task }) => {
-      const people = [...new Set([...(task.assignedTo || []), task.finalOwnerId].filter(Boolean))]
-        .map((id) => users[id]?.name || id).join(', ');
       return `<article class="stat-card">
         <h3>${escapeHtml(task.title || task.id)}</h3>
-        <p>${escapeHtml(goal.title)} · ${escapeHtml(people || 'Unassigned')}</p>
+        <p>${escapeHtml(goal.title)} · ${escapeHtml(taskAssigneeLabel(task, users))}</p>
         <p>${escapeHtml(task.targetDate ? 'Due ' + task.targetDate : task.startDate ? 'Starts ' + task.startDate : 'No date')}${isCompleted(task) ? ' · Done' : ''}</p>
       </article>`;
     }));
@@ -638,7 +642,7 @@ function openDetail(goal) {
     <div class="detail-meta">
       <div><span>Start date</span>${escapeHtml(goal.startDate || '—')}</div>
       <div><span>Target date</span>${escapeHtml(goal.targetDate || '—')}</div>
-      <div><span>Users</span>${escapeHtml(people || '—')}</div>
+      <div><span>Goal owners and participants</span>${escapeHtml(people || '—')}</div>
       <div><span>Period</span>${escapeHtml(goal.periodLabel || '—')}</div>
     </div>
     <h3>Related bases</h3>
@@ -646,7 +650,7 @@ function openDetail(goal) {
     <h3>Milestones</h3>
     <ul class="milestone-list">${(goal.milestones || []).map((milestone) => renderMilestoneDetail(goal, milestone)).join('') || '<li>No milestones yet.</li>'}</ul>
     <h3>Tasks</h3>
-    <ul class="task-list">${(goal.tasks || []).map((task) => `<li><strong>${escapeHtml(task.title)}</strong><br><small>${escapeHtml(task.status)} · target ${escapeHtml(task.targetDate || '—')}</small></li>`).join('') || '<li>No tasks yet.</li>'}</ul>
+    <ul class="task-list">${taskEntries(goal).map(({ task }) => `<li><strong>${escapeHtml(task.title)}</strong><br><small>${escapeHtml(taskAssigneeLabel(task, m.users))} · ${escapeHtml(task.status)} · target ${escapeHtml(task.targetDate || '—')}</small></li>`).join('') || '<li>No tasks yet.</li>'}</ul>
     <h3>Linked resources</h3>
     <ul class="task-list">${linkedResources.map((resource) => `<li><strong>${escapeHtml(resource.title)}</strong><br><small>${escapeHtml(resource.resourceType)} · ${escapeHtml(resource.status)}</small><p>${escapeHtml(resource.summary || '')}</p></li>`).join('') || '<li>No resources linked yet.</li>'}</ul>
     <h3>Decisions</h3>
