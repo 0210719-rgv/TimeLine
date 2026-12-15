@@ -92,7 +92,7 @@ window.addEventListener('message',event=>{
 parent.postMessage({type:'timeline-ready'},location.origin);
 `;
     source=source.replace("  wireMilestoneDetailItems();",`  const editButton=document.createElement('button');
-  editButton.type='button';editButton.textContent='Edit goal';
+  editButton.type='button';editButton.className='nav-button';editButton.textContent='Edit goal';
   editButton.addEventListener('click',()=>parent.postMessage({type:'timeline-edit',id:goal.id},location.origin));
   const statusButton=document.createElement('button');
   statusButton.type='button';
@@ -129,14 +129,18 @@ parent.postMessage({type:'timeline-ready'},location.origin);
   function appendWorkEdit(item,kind,id){
     const button=document.createElement('button');
     button.type='button';
-    button.className='nav-button';
-    button.textContent=kind==='milestone'?'Edit milestone':'Edit task';
+    const title=item.querySelector('strong');
+    if(!title)return;
+    item.classList.add('editable-work');
+    button.className='work-title';
+    button.textContent=title.textContent;
+    button.setAttribute('aria-label','Edit '+kind+' '+title.textContent);
     button.addEventListener('keydown',event=>event.stopPropagation());
     button.addEventListener('click',event=>{
       event.stopPropagation();
       parent.postMessage({type:'timeline-edit',id:goal.id,work:{kind,id}},location.origin);
     });
-    item.append(' ',button);
+    title.replaceChildren(button);
   }
   for(const item of $('#detail-content').querySelectorAll('[data-edit-task-id]')){
     if(item.dataset.editTaskId)appendWorkEdit(item,'task',item.dataset.editTaskId);
