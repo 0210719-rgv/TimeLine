@@ -99,7 +99,7 @@ export async function onRequest({request, env}) {
     return result({
       protocolVersion:supportedVersions.includes(requested)?requested:supportedVersions[0],
       capabilities:{tools:{}},
-      serverInfo:{name:'orbit-timeline',version:'0.4.0'},
+      serverInfo:{name:'orbit-timeline',version:'0.5.0'},
       instructions:parentCompletionGuidance
     });
   }
@@ -127,7 +127,7 @@ export async function onRequest({request, env}) {
       }
     }
     if(payload.error==='invalid_token')return unauthorized();
-    const guidance={forbidden:'Reconnect Orbit and allow editing or domain and participant management for this workspace.',
+    const guidance={domain_not_found:'Use list_timeline_domains to select a workspace domain.',forbidden:name==='create_timeline_goal'?'Reconnect Orbit and allow creating TimeLine goals':'Reconnect Orbit and allow editing or domain and participant management for this workspace.',
       participant_not_found:'Use list_timeline_participants to find an existing participant ID.',
       conflict:'Read the latest revision and retry only if the change is still needed.',
       domain_in_use:'This domain is referenced by TimeLine records. Reassign them before deleting it.'};

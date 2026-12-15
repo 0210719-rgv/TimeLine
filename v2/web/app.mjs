@@ -515,6 +515,10 @@ function renderIntegrations(){
       editTimeline.type='checkbox';
       const editLabel=text('label','Allow '+platform.name+' to edit and move TimeLine work');
       editLabel.prepend(editTimeline);
+      const createGoals=document.createElement('input');
+      createGoals.type='checkbox';
+      const createLabel=text('label','Allow '+platform.name+' to create TimeLine goals');
+      createLabel.prepend(createGoals);
       const manageDomains=document.createElement('input');
       manageDomains.type='checkbox';
       const domainsLabel=text('label','Allow '+platform.name+' to manage workspace domains and participants');
@@ -526,7 +530,7 @@ function renderIntegrations(){
         approve.disabled=true;
         deny.disabled=true;
         try{
-          const next=await api.assistantConsent({authorization:authorization.toString(),workspace:selector.value,write:write.checked,updateStatus:updateStatus.checked,updateGoalStatus:updateGoalStatus.checked,editTimeline:editTimeline.checked,manageDomains:manageDomains.checked,deny:denied});
+          const next=await api.assistantConsent({authorization:authorization.toString(),workspace:selector.value,write:write.checked,updateStatus:updateStatus.checked,updateGoalStatus:updateGoalStatus.checked,createGoals:createGoals.checked,editTimeline:editTimeline.checked,manageDomains:manageDomains.checked,deny:denied});
           const target=new URL(next.url);
           if(!platform.callbacks.includes(target.origin+target.pathname))throw Error('Unexpected callback');
           location.assign(target.href);
@@ -534,7 +538,7 @@ function renderIntegrations(){
       };
       approve.onclick=()=>decide(false);
       deny.onclick=()=>decide(true);
-      card.append(text('h2','Connect '+platform.name+' to TimeLine'),text('p',platform.name+' can read goals, milestones and tasks in the workspace you select. Write permissions are optional and can be enabled separately. Manage or revoke the connection here.'),selector,label,statusLabel,goalStatusLabel,editLabel,domainsLabel,approve,deny,feedback);
+      card.append(text('h2','Connect '+platform.name+' to TimeLine'),text('p',platform.name+' can read goals, milestones and tasks in the workspace you select. Write permissions are optional and can be enabled separately. Manage or revoke the connection here.'),selector,label,statusLabel,goalStatusLabel,editLabel,createLabel,domainsLabel,approve,deny,feedback);
     }else{
       const list=text('ul','');
       card.append(text('h2','Assistant connections'),feedback,list);
@@ -543,7 +547,7 @@ function renderIntegrations(){
         if(!card.isConnected)return;
         feedback.textContent=connections.length?'':'No assistant connections.';
         for(const connection of connections){
-          const item=text('li',(platforms[connection.client_id]?.name||'Assistant')+' · '+(['Read',...(connection.can_add_task?['add tasks']:[]),...(connection.can_update_task_status?['update task status']:[]),...(connection.can_update_goal_status?['update goal and milestone status']:[]),...(connection.can_edit_timeline?['edit TimeLine work']:[]),...(connection.can_manage_domains?['manage domains and participants']:[])].join(' · ')));
+          const item=text('li',(platforms[connection.client_id]?.name||'Assistant')+' · '+(['Read',...(connection.can_add_task?['add tasks']:[]),...(connection.can_update_task_status?['update task status']:[]),...(connection.can_update_goal_status?['update goal and milestone status']:[]),...(connection.can_edit_timeline?['edit TimeLine work']:[]),...(connection.can_create_goals?['create goals']:[]),...(connection.can_manage_domains?['manage domains and participants']:[])].join(' · ')));
           const revoke=text('button','Disconnect');
           revoke.onclick=async()=>{
             revoke.disabled=true;
@@ -1372,5 +1376,3 @@ if(api&&!recoveryToken){
   finally{button.disabled=false;}
 }
 if(api&&accountsEnabled){try{remoteCatalog=await api.getCatalog();if(!plans.hidden)renderPlans();if(!home.hidden)renderHome();}catch{status('The Orbit catalog is temporarily unavailable.');}}
-
-

@@ -32,11 +32,15 @@ export const addTask = tool('add_timeline_task',
   ['goal','taskId','title','revision'],{...task,...taskFields,...placement});
 
 export const editingTools = [
-  tool('edit_timeline_task','Edit a task or subtask title, description, priority, assignees or dates. Use null to clear a date. Read the goal revision first.',
+  tool('create_timeline_goal','Create a goal with optional dates, notes and participants. Check list_timeline for duplicates, list_timeline_domains for domain IDs. Reuse the same goal ID on retry. Provide a known start or target date for timeline visibility. If both are unknown, explain that the goal will only appear in Manage records. Requires create goals permission.',
+    ['goal','title','domain'],{goal:id,...goalEditFields,status:{type:'string',enum:['planned','active']}}),
+  tool('get_timeline_goal','Read one complete goal including tasks, dates and notes. Read before editing to preserve existing notes.',
+    ['goal'],{goal:id},{readOnly:true}),
+  tool('edit_timeline_task','Edit a task or subtask title, description, priority, assignees, dates or notes. Notes replace the full text, so read get_timeline_goal before appending. Use null to clear a date. Read the goal revision first.',
     ['goal','taskId','revision'],{...task,...taskFields}),
   tool('move_timeline_task','Move a task within or between goals, milestones or parent tasks. The destination defaults to the current goal. Omit position to append, or supply a zero-based position. When changing goals, provide both current revisions.',
     ['goal','taskId','revision'],{...task,...placement,targetGoal:id,targetRevision:revision}),
-  tool('edit_timeline_goal','Edit an existing goal title, description, dates, period, owners or participants. Read the goal revision first.',
+  tool('edit_timeline_goal','Edit an existing goal title, description, notes, dates, period, owners or participants. Read the goal revision first.',
     ['goal','revision'],{...goal,...goalEditFields}),
   tool('add_timeline_milestone','Add a milestone with a stable ID and optional dates, owners and participants to an existing goal. Read the goal revision first.',
     ['goal','milestoneId','title','revision'],{...milestone,...goalFields}),
@@ -189,6 +193,24 @@ function editDomains(name,args,document){
 }
 
 export async function editTimeline(request,name,args){
+  if(name==='create_timeline_goal'){
+    const configResult=await request('read_participants',['config'],null);
+    if(configResult.error)return configResult;
+    const config=configResult.documents[0]?.body;
+    if(!config?.domains?.some(d=>d.id===args.domain))return {error:'domain_not_found'};
+    if(args.bases?.some(id=>!config.bases?.some(b=>b.id===id)))return {error:'base_not_found'};
+    const people=[...(args.ownerIds??[]),...(args.participantIds??[])];
+    if(people.some(id=>!config.users?.some(u=>u.id===id)))return {error:'participant_not_found'};
+    if(args.startDate&&args.targetDate&&args.startDate>args.targetDate)return {error:'invalid_date_range'};
+    const body={id:args.goal,status:args.status??'planned',priority:'medium',summary:'',
+      tasks:[],milestones:[],ownerIds:[],participantIds:[],bases:[],tags:[]};
+    updateFields(body,args,goalEditFields);
+    return request('create_goal',[args.goal],[{body}]);
+  }
+  if(name==='get_timeline_goal'){
+    const snapshot=await request('read_goals',[args.goal],null);
+    return snapshot.error?snapshot:snapshot.documents[0]??{error:'not_found'};
+  }
   const domains=name.endsWith('_domain')||name.endsWith('_domains');
   const isList=name==='list_timeline_domains';
   const participants=name.endsWith('_participant')||name.endsWith('_participants');
@@ -236,4 +258,3 @@ export async function editTimeline(request,name,args){
   return {id:args.taskId,status:args.status,revision:saved.documents[0].revision,
     completedDate:findTask(source.body,args.taskId).item.completedDate??null};
 }
-
