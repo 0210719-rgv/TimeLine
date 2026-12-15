@@ -358,6 +358,17 @@ function taskEntries(goal) {
   return flatten(tasksForGoal(goal), 'task');
 }
 
+function workAssignmentNames(goal, users) {
+  const milestonePeople = (goal.milestones || []).flatMap((milestone) => [...(milestone.ownerIds || []), ...(milestone.participantIds || [])]);
+  const people = new Set();
+  for (const { task } of taskEntries(goal)) {
+    for (const id of task.assignedTo || []) people.add(id);
+    if (task.finalOwnerId) people.add(task.finalOwnerId);
+  }
+  const names = (ids) => [...new Set(ids)].map((id) => users[id]?.name || id).join(', ');
+  return { tasks: names(people), milestones: names(milestonePeople) };
+}
+
 function taskMatchesUser(task) {
   const user = state.filters.user;
   return user === 'all' || (task.assignedTo || []).includes(user) || task.finalOwnerId === user;
@@ -440,6 +451,7 @@ function renderGoalCard(goal, period) {
 
   const milestones = goal.milestones || [];
   const completed = milestones.filter(isCompleted).length;
+  const workPeople = workAssignmentNames(goal, m.users);
   const tasks = tasksForGoal(goal);
   const years = yearsFromPeriod(period);
   const startAccent = years.includes(yearOfDate(goal.startDate)) ? ' has-start-date' : '';
@@ -459,7 +471,9 @@ function renderGoalCard(goal, period) {
         <span class="chip">${escapeHtml(goal.priority)}</span>
         ${baseChips}
       </div>
-      <div class="user-bubbles">${userBubbles}</div>
+      <div class="user-bubbles" aria-label="Goal owners and participants">${userBubbles}</div>
+      ${workPeople.tasks ? `<p class="goal-summary">Task assignees · ${escapeHtml(workPeople.tasks)}</p>` : ''}
+      ${workPeople.milestones ? `<p class="goal-summary">Milestone owners and participants · ${escapeHtml(workPeople.milestones)}</p>` : ''}
       ${milestones.length ? `<p class="goal-summary">Milestones: ${completed}/${milestones.length}</p>` : ''}
       ${tasks.length ? `<p class="goal-summary">Tasks done: ${tasks.filter(isCompleted).length}/${tasks.length}</p>` : ''}
     </article>
@@ -629,6 +643,7 @@ function openDetail(goal) {
     .map((id) => m.users[id]?.name)
     .filter(Boolean)
     .join(', ');
+  const workPeople = workAssignmentNames(goal, m.users);
   const bases = (goal.bases || []).map((id) => m.bases[id]).filter(Boolean);
   const linkedResources = state.resources.filter((resource) => (resource.relatedGoals || []).includes(goal.id));
   const linkedDecisions = state.decisions.filter((decision) => (decision.relatedGoals || []).includes(goal.id));
@@ -646,6 +661,8 @@ function openDetail(goal) {
       <div><span>Start date</span>${escapeHtml(goal.startDate || '—')}</div>
       <div><span>Target date</span>${escapeHtml(goal.targetDate || '—')}</div>
       <div><span>Goal owners and participants</span>${escapeHtml(people || '—')}</div>
+      ${workPeople.tasks ? `<div><span>Task assignees</span>${escapeHtml(workPeople.tasks)}</div>` : ''}
+      ${workPeople.milestones ? `<div><span>Milestone owners and participants</span>${escapeHtml(workPeople.milestones)}</div>` : ''}
       <div><span>Period</span>${escapeHtml(goal.periodLabel || '—')}</div>
     </div>
     <h3>Related bases</h3>
