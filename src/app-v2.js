@@ -358,15 +358,20 @@ function taskEntries(goal) {
   return flatten(tasksForGoal(goal), 'task');
 }
 
-function workAssignmentNames(goal, users) {
+function workAssignmentIds(goal) {
   const milestonePeople = (goal.milestones || []).flatMap((milestone) => [...(milestone.ownerIds || []), ...(milestone.participantIds || [])]);
   const people = new Set();
   for (const { task } of taskEntries(goal)) {
     for (const id of task.assignedTo || []) people.add(id);
     if (task.finalOwnerId) people.add(task.finalOwnerId);
   }
-  const names = (ids) => [...new Set(ids)].map((id) => users[id]?.name || id).join(', ');
-  return { tasks: names(people), milestones: names(milestonePeople) };
+  return { tasks: [...people], milestones: [...new Set(milestonePeople)] };
+}
+
+function workAssignmentNames(goal, users) {
+  const { tasks, milestones } = workAssignmentIds(goal);
+  const names = (ids) => ids.map((id) => users[id]?.name || id).join(', ');
+  return { tasks: names(tasks), milestones: names(milestones) };
 }
 
 function taskMatchesUser(task) {
@@ -443,11 +448,18 @@ function renderGoalCard(goal, period) {
     return `<span class="chip" title="${escapeHtml(base?.name || id)}">${base?.emoji || ''} ${escapeHtml(base?.name || id)}</span>`;
   }).join('');
 
-  const userBubbles = [...new Set([...(goal.ownerIds || []), ...(goal.participantIds || [])])]
-    .map((id) => m.users[id])
-    .filter(Boolean)
-    .map((user) => `<span class="user-bubble" style="background:${user.color}" title="${escapeHtml(user.name)}">${escapeHtml(user.emoji)}</span>`)
-    .join('');
+  const owners = goal.ownerIds || [];
+  const mainOwner = owners[0];
+  const assignments = workAssignmentIds(goal);
+  const people = new Set([...owners, ...(goal.participantIds || []), ...assignments.tasks, ...assignments.milestones]);
+  const userBubbles = [...people].map((id) => {
+    const user = m.users[id];
+    const name = user?.name || id;
+    const label = id === mainOwner ? name + ' · Main goal owner' : name;
+    const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+    const color = /^#[0-9a-f]{3,8}$/i.test(user?.color || '') ? user.color : '#64748b';
+    return `<span class="user-bubble${id === mainOwner ? ' user-bubble-main' : ''}" style="background:${color}" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${escapeHtml(user?.emoji || initials)}</span>`;
+  }).join('');
 
   const milestones = goal.milestones || [];
   const completed = milestones.filter(isCompleted).length;
@@ -471,7 +483,7 @@ function renderGoalCard(goal, period) {
         <span class="chip">${escapeHtml(goal.priority)}</span>
         ${baseChips}
       </div>
-      <div class="user-bubbles" aria-label="Goal owners and participants">${userBubbles}</div>
+      <div class="user-bubbles" aria-label="Goal, task and milestone participants">${userBubbles}</div>
       ${workPeople.tasks ? `<p class="goal-summary">Task assignees · ${escapeHtml(workPeople.tasks)}</p>` : ''}
       ${workPeople.milestones ? `<p class="goal-summary">Milestone owners and participants · ${escapeHtml(workPeople.milestones)}</p>` : ''}
       ${milestones.length ? `<p class="goal-summary">Milestones: ${completed}/${milestones.length}</p>` : ''}

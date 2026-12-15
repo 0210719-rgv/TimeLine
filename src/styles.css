@@ -288,11 +288,14 @@ select {
 
 .user-bubbles {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
   margin-top: 10px;
 }
 
 .user-bubble {
+  flex: 0 0 auto;
   width: 22px;
   height: 22px;
   border-radius: 999px;
@@ -301,6 +304,12 @@ select {
   place-items: center;
   font-size: 11px;
   font-weight: 800;
+}
+
+.user-bubble-main {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
 }
 
 .year-expanded {
