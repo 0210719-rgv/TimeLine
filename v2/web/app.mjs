@@ -751,6 +751,48 @@ window.setInterval(syncTimeline,15000);
 window.addEventListener('focus',syncTimeline);
 window.addEventListener('online',syncTimeline);
 document.addEventListener('visibilitychange',syncTimeline);
+const participantForm=document.createElement('form');
+const participantName=document.createElement('input');
+participantName.required=true;
+participantName.maxLength=120;
+const participantLabel=text('label','Participant name');
+participantLabel.append(participantName);
+const participantKind=document.createElement('select');
+participantKind.setAttribute('aria-label','Participant type');
+for(const [value,name] of [['person','Person'],['assistant','Assistant']]){
+  const option=text('option',name);
+  option.value=value;
+  participantKind.append(option);
+}
+const participantSubmit=text('button','Add participant');
+const participantFeedback=text('p','');
+participantFeedback.setAttribute('role','status');
+const participantPanel=document.createElement('details');
+participantForm.append(participantLabel,participantKind,participantSubmit,participantFeedback);
+participantPanel.append(text('summary','Register a participant'),participantForm);
+$('#records').before(participantPanel);
+participantForm.onsubmit=async event=>{
+  event.preventDefault();
+  const currentWorkspace=workspace;
+  const config=rows.find(row=>row.collection==='config'&&!row.archived);
+  const name=participantName.value.trim();
+  if(!currentWorkspace||!config||!name||participantSubmit.disabled)return;
+  const users=config.body.users??[];
+  if(users.some(person=>person.name.trim().toLowerCase()===name.toLowerCase())){
+    participantFeedback.textContent='This participant is already registered.';
+    return;
+  }
+  const participant={id:crypto.randomUUID(),name,kind:participantKind.value,emoji:'',color:'#64748b'};
+  participantSubmit.disabled=true;
+  try{
+    await api.save(currentWorkspace,{...config,body:{...config.body,users:[...users,participant]}});
+    if(currentWorkspace!==workspace)return;
+    participantForm.reset();
+    participantFeedback.textContent='Participant registered.';
+    await load({background:true});
+  }catch(error){if(currentWorkspace===workspace)participantFeedback.textContent=error.message;}
+  finally{participantSubmit.disabled=false;}
+};
 function render(){const root=$('#records');root.replaceChildren();const q=$('#search').value.toLowerCase();const list=rows.filter(r=>r.collection===$('#collection').value&&(!r.archived||$('#archived').checked)&&JSON.stringify(r.body).toLowerCase().includes(q)).sort((a,b)=>(a.body.targetDate||'9999').localeCompare(b.body.targetDate||'9999'));for(const r of list){const card=document.createElement('article');card.append(text('h3',r.body.title||r.document_id),text('p',r.body.summary),text('p',[r.body.status,r.body.targetDate,r.archived?'Archived':null].filter(Boolean).join(' · ')));if(r.collection==='goals')card.append(text('p',`${r.body.milestones?.length||0} milestones · ${r.body.tasks?.length||0} tasks`));const button=text('button','Open');button.onclick=()=>open(r);card.append(button);root.append(card);}if(!list.length)root.append(text('p','No records in this collection.'));}
 const taskAssignees = document.createElement('details');
 field('json').closest('details').before(taskAssignees);
