@@ -7,7 +7,7 @@ const title = {type:'string',minLength:1,maxLength:200};
 const summary = {type:'string',maxLength:4000};
 const date = {type:['string','null'],format:'date'};
 const dates = {startDate:date,targetDate:date};
-const taskFields = {title,summary,...dates,priority:{type:'string',enum:['low','medium','high','critical']}};
+const taskFields = {title,summary,...dates,assignedTo:{type:'array',items:id,maxItems:50,uniqueItems:true},finalOwnerId:nullableId,priority:{type:'string',enum:['low','medium','high','critical']}};
 const contentFields = {title,summary,...dates};
 const placement = {milestoneId:nullableId,parentTaskId:nullableId,position};
 const goal = {goal:id,revision};
@@ -37,6 +37,9 @@ export const editingTools = [
     ['goal','milestoneId','title','revision'],{...milestone,...contentFields}),
   tool('edit_timeline_milestone','Edit a milestone title, description or dates. Read the goal revision first.',
     ['goal','milestoneId','revision'],{...milestone,...contentFields}),
+  tool('list_timeline_participants','Read assignable TimeLine participants and their configuration revision.',[],{},{readOnly:true}),
+  tool('add_timeline_participant','Add a person or assistant as an assignable participant. This does not grant workspace access. Read the participant configuration revision first.',
+    ['participantId','name','revision'],{participantId:id,revision,...domainFields,kind:{type:'string',enum:['person','assistant']}}),
   tool('list_timeline_domains','Read workspace domain IDs, labels, colors, and the configuration revision.',[],{},{readOnly:true}),
   tool('add_timeline_domain','Add a domain with a stable ID. Read the configuration revision with list_timeline_domains first.',
     ['domainId','name','revision'],{...domain,...domainFields}),
@@ -54,6 +57,7 @@ export function validEditInput(schema,args){
     const rule=schema.properties[key];
     if(!rule)return false;
     if(value===null)return Array.isArray(rule.type)&&rule.type.includes('null');
+    if(rule.type==='array')return Array.isArray(value)&&value.length<=rule.maxItems&&new Set(value).size===value.length&&value.every(item=>typeof item==='string'&&new RegExp(rule.items.pattern).test(item));
     if(rule.type==='integer')return Number.isSafeInteger(value)&&value>=rule.minimum&&value<=rule.maximum;
     if(typeof value!=='string'||value.trim().length<(rule.minLength??0)||value.length>(rule.maxLength??Infinity))return false;
     if(rule.pattern&&!new RegExp(rule.pattern).test(value))return false;
@@ -182,22 +186,39 @@ function editDomains(name,args,document){
 export async function editTimeline(request,name,args){
   const domains=name.endsWith('_domain')||name.endsWith('_domains');
   const isList=name==='list_timeline_domains';
+  const participants=name.endsWith('_participant')||name.endsWith('_participants');
   const crossGoal=name==='move_timeline_task'&&args.targetGoal&&args.targetGoal!==args.goal;
   if(Boolean(crossGoal)!==Object.hasOwn(args,'targetRevision'))return {error:'invalid_input'};
-  const scope=domains?'domains':'goals';
-  const ids=domains?['config']:[args.goal,...(crossGoal?[args.targetGoal]:[])];
+  const scope=participants?'participants':domains?'domains':'goals';
+  const ids=domains||participants?['config']:[args.goal,...(crossGoal?[args.targetGoal]:[])];
   const snapshot=await request('read_'+scope,ids,null);
   if(snapshot.error)return snapshot;
   const source=snapshot.documents.find(document=>document.id===ids[0]);
   const target=crossGoal?snapshot.documents.find(document=>document.id===ids[1]):source;
   if(!source||!target)return {error:'not_found'};
+  if(name==='list_timeline_participants')return {workspace:snapshot.workspace,revision:source.revision,participants:source.body.users??[]};
   if(isList)return {workspace:snapshot.workspace,revision:source.revision,domains:source.body.domains??[]};
   if(source.revision!==args.revision||(crossGoal&&target.revision!==args.targetRevision))return {error:'conflict'};
   try{
-    if(domains)editDomains(name,args,source);
-    else editGoals(name,args,source,target);
+    if(participants){
+      const users=getItems(source.body,'users');
+      if(users.some(user=>user.id===args.participantId))fail('id_exists');
+      const participant={id:args.participantId,kind:args.kind??'person',emoji:'',color:'#64748b'};
+      updateFields(participant,args,domainFields);
+      users.push(participant);
+    }else if(domains)editDomains(name,args,source);
+    else{
+      if(Object.hasOwn(args,'assignedTo')||args.finalOwnerId){
+        const roster=await request('read_participants',['config'],null);
+        if(roster.error)return roster;
+        const users=roster.documents[0]?.body.users??[];
+        const ids=[...(args.assignedTo??[]),...(args.finalOwnerId?[args.finalOwnerId]:[])];
+        if(ids.some(id=>!users.some(user=>user.id===id)))fail('participant_not_found');
+      }
+      editGoals(name,args,source,target);
+    }
   }catch(error){
-    const known=['invalid_input','invalid_date_range','invalid_record','ambiguous_id','destination_not_found','invalid_position','not_found','id_exists'];
+    const known=['invalid_input','invalid_date_range','invalid_record','ambiguous_id','destination_not_found','invalid_position','not_found','id_exists','participant_not_found'];
     if(known.includes(error.message))return {error:error.message};
     throw error;
   }

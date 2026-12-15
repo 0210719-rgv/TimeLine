@@ -59,7 +59,7 @@ begin
     return jsonb_build_object('error','forbidden');
   end if;
 
-  if operation in ('read_domains','write_domains') then
+  if operation in ('read_domains','write_domains','read_participants','write_participants') then
     collection_name := 'config';
     if ids is distinct from array['config'] then return jsonb_build_object('error','invalid_input'); end if;
   elsif operation in ('read_goals','write_goals','write_task_status') then
@@ -69,7 +69,7 @@ begin
     return jsonb_build_object('error','invalid_input');
   end if;
 
-  if operation in ('read_domains','read_goals') then
+  if operation in ('read_domains','read_participants','read_goals') then
     select coalesce(jsonb_agg(jsonb_build_object('id',d.document_id,'revision',d.revision,'body',d.body)), '[]'::jsonb)
       into documents from public.timeline_documents d
       where d.workspace_id=connection.workspace_id and d.collection=collection_name
@@ -78,7 +78,7 @@ begin
   end if;
 
   if app_private.can_access(connection.workspace_id,true) is not true
-    or (operation='write_domains' and not connection.can_manage_domains)
+    or (operation in ('write_domains','write_participants') and not connection.can_manage_domains)
     or (operation='write_goals' and not connection.can_edit_timeline)
     or (operation='write_task_status' and not connection.can_update_task_status) then
     return jsonb_build_object('error','forbidden');

@@ -503,7 +503,7 @@ function renderIntegrations(){
       editLabel.prepend(editTimeline);
       const manageDomains=document.createElement('input');
       manageDomains.type='checkbox';
-      const domainsLabel=text('label','Allow '+platform.name+' to manage workspace domains');
+      const domainsLabel=text('label','Allow '+platform.name+' to manage workspace domains and participants');
       domainsLabel.prepend(manageDomains);
       const approve=text('button','Connect '+platform.name);
       const deny=text('button','Deny');
@@ -529,7 +529,7 @@ function renderIntegrations(){
         if(!card.isConnected)return;
         feedback.textContent=connections.length?'':'No assistant connections.';
         for(const connection of connections){
-          const item=text('li',(platforms[connection.client_id]?.name||'Assistant')+' · '+(['Read',...(connection.can_add_task?['add tasks']:[]),...(connection.can_update_task_status?['update task status']:[]),...(connection.can_update_goal_status?['update goal and milestone status']:[]),...(connection.can_edit_timeline?['edit TimeLine work']:[]),...(connection.can_manage_domains?['manage domains']:[])].join(' · ')));
+          const item=text('li',(platforms[connection.client_id]?.name||'Assistant')+' · '+(['Read',...(connection.can_add_task?['add tasks']:[]),...(connection.can_update_task_status?['update task status']:[]),...(connection.can_update_goal_status?['update goal and milestone status']:[]),...(connection.can_edit_timeline?['edit TimeLine work']:[]),...(connection.can_manage_domains?['manage domains and participants']:[])].join(' · ')));
           const revoke=text('button','Disconnect');
           revoke.onclick=async()=>{
             revoke.disabled=true;

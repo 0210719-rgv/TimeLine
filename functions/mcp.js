@@ -127,7 +127,8 @@ export async function onRequest({request, env}) {
       }
     }
     if(payload.error==='invalid_token')return unauthorized();
-    const guidance={forbidden:'Reconnect Orbit and allow editing or domain management for this workspace.',
+    const guidance={forbidden:'Reconnect Orbit and allow editing or domain and participant management for this workspace.',
+      participant_not_found:'Use list_timeline_participants to find an existing participant ID.',
       conflict:'Read the latest revision and retry only if the change is still needed.',
       domain_in_use:'This domain is referenced by TimeLine records. Reassign them before deleting it.'};
     if(payload.error)return result({isError:true,content:[{type:'text',
