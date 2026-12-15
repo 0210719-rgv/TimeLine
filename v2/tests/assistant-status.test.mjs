@@ -12,8 +12,13 @@ const rpc = (method,params) => onRequest({env,request:new Request(orbitOrigin+'/
 
 test('MCP exposes the task status update and preserves existing tools',async()=>{
   const {result}=await (await rpc('tools/list')).json();
-  assert.deepEqual(result.tools.map(t=>t.name),['list_timeline','add_timeline_task','update_timeline_task_status']);
-  assert(result.tools[2].inputSchema.properties.status.enum.includes('completed'));
+  const catalog=new Map(result.tools.map(tool=>[tool.name,tool]));
+  for(const name of ['list_timeline','add_timeline_task','edit_timeline_task','move_timeline_task',
+    'add_timeline_milestone','list_timeline_participants','add_timeline_participant',
+    'list_timeline_domains','delete_timeline_domain','update_timeline_goal_status','update_timeline_milestone_status']){
+    assert(catalog.has(name), name);
+  }
+  assert(catalog.get('update_timeline_task_status').inputSchema.properties.status.enum.includes('completed'));
 });
 
 test('MCP passes a single task update to the broker and returns its result',async t=>{
@@ -26,7 +31,9 @@ test('MCP passes a single task update to the broker and returns its result',asyn
     return Response.json({id:'t',status:'completed',revision:3});
   });
   const reply=await (await rpc('tools/call',{name:'update_timeline_task_status',arguments:args})).json();
-  assert.deepEqual(JSON.parse(reply.result.content[0].text),{id:'t',status:'completed',revision:3});
+  const {followUp,...task}=JSON.parse(reply.result.content[0].text);
+  assert.deepEqual(task,{id:'t',status:'completed',revision:3});
+  assert.equal(followUp.goal,'g');
 });
 
 test('OAuth keeps add and status permissions independent and off by default',async t=>{
