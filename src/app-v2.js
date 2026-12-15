@@ -159,8 +159,13 @@ function syncDomainSelect() {
   });
 }
 
+function refreshUserFilter() {
+  populateSelect('#filter-user', state.config.users, (u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.emoji || '')} ${escapeHtml(u.name)}</option>`);
+  state.filters.user = $('#filter-user')?.value || 'all';
+}
+
 function setupFilters() {
-  populateSelect('#filter-user', state.config.users, (u) => `<option value="${u.id}">${u.emoji} ${escapeHtml(u.name)}</option>`);
+  refreshUserFilter();
   populateDomainSelect();
   populateSelect('#filter-base', state.config.bases, (b) => `<option value="${b.id}">${b.emoji} ${escapeHtml(b.name)}</option>`);
   populateSelect('#filter-status', state.config.statuses, (s) => `<option value="${s}">${escapeHtml(s)}</option>`);

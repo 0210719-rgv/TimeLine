@@ -733,7 +733,7 @@ async function load({background=false}={}){
       row.revision===previous.revision&&row.archived===previous.archived;
   }))return;
   contextVersion++;contextRemote=null;contextRefresh.disabled=false;
-  rows=next;render();sendRoadmap(background);renderHome();
+  rows=next;if(dialog.open)renderTaskAssignees();render();sendRoadmap(background);renderHome();
   if(!contextPanel.hidden)renderContext();
   status(`${rows.length} records loaded from Supabase`);
 }
@@ -752,7 +752,41 @@ window.addEventListener('focus',syncTimeline);
 window.addEventListener('online',syncTimeline);
 document.addEventListener('visibilitychange',syncTimeline);
 function render(){const root=$('#records');root.replaceChildren();const q=$('#search').value.toLowerCase();const list=rows.filter(r=>r.collection===$('#collection').value&&(!r.archived||$('#archived').checked)&&JSON.stringify(r.body).toLowerCase().includes(q)).sort((a,b)=>(a.body.targetDate||'9999').localeCompare(b.body.targetDate||'9999'));for(const r of list){const card=document.createElement('article');card.append(text('h3',r.body.title||r.document_id),text('p',r.body.summary),text('p',[r.body.status,r.body.targetDate,r.archived?'Archived':null].filter(Boolean).join(' · ')));if(r.collection==='goals')card.append(text('p',`${r.body.milestones?.length||0} milestones · ${r.body.tasks?.length||0} tasks`));const button=text('button','Open');button.onclick=()=>open(r);card.append(button);root.append(card);}if(!list.length)root.append(text('p','No records in this collection.'));}
-function syncFields(){field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
+const taskAssignees = document.createElement('details');
+field('json').closest('details').before(taskAssignees);
+function renderTaskAssignees(){
+  const summary=text('summary','Task assignees');
+  taskAssignees.replaceChildren(summary);
+  const roster=rows.find(row=>row.collection==='config'&&!row.archived)?.body.users??[];
+  const renderTasks=items=>{
+    for(const task of items??[]){
+      const label=text('label',task.title||task.id);
+      const picker=document.createElement('select');
+      const assigned=Array.isArray(task.assignedTo)?task.assignedTo:[];
+      picker.multiple=true;
+      for(const participant of roster){
+        const option=text('option',participant.name);
+        option.value=participant.id;
+        option.selected=assigned.includes(participant.id);
+        picker.append(option);
+      }
+      picker.onchange=()=>{
+        const unavailable=assigned.filter(id=>!roster.some(person=>person.id===id));
+        task.assignedTo=[...unavailable,...Array.from(picker.selectedOptions,option=>option.value)];
+        field('json').value=JSON.stringify(active.body,null,2);
+      };
+      label.append(picker);
+      taskAssignees.append(label);
+      renderTasks(task.subtasks);
+    }
+  };
+  if(active.collection==='goals'){
+    renderTasks(active.body.tasks);
+    for(const milestone of active.body.milestones??[])renderTasks(milestone.tasks);
+  }
+  taskAssignees.hidden=taskAssignees.children.length===1;
+}
+function syncFields(){renderTaskAssignees();field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
 function open(row){active=structuredClone(row);syncFields();$('#archive').hidden=!row.revision;$('#archive').textContent=row.archived?'Restore':'Archive';$('#edit-error').textContent='';dialog.showModal();}
 function logout(){clearIntegrationDraft();contextVersion++;contextRemote=null;contextRefresh.disabled=false;contextKind.value='all';contextSearch.value='';contextResults.replaceChildren();contextStatus.textContent='';clearAccount();api.signOut();++loadVersion;rows=[];workspace=null;preferenceUserId=null;showingCompleted=undefined;active=null;timelineAccess=false;fieldAccess=false;longevityAccess=false;closeField();clearJournal();if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
 login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button[type=submit]')||login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;finishCredentialForm(login);app.hidden=false;document.body.classList.add('signed-in');showRoadmap();await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};

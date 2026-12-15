@@ -77,7 +77,7 @@ window.addEventListener('message',event=>{
     setupFilters();setupNavigation();
     document.querySelector('.new-goal-button')?.addEventListener('click',()=>parent.postMessage({type:'timeline-new'},location.origin));
     initialized=true;
-  }
+  }else refreshUserFilter();
   renderWithScrollPreserved();
   if(detailId){
     const goal=state.goals.find(candidate=>candidate.id===detailId);
