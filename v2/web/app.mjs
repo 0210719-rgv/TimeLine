@@ -811,11 +811,12 @@ let activeWork=null;
 const taskAssignees = document.createElement('details');
 field('json').closest('details').before(taskAssignees);
 function editTile(event){
-  const tile=event.target.closest('#detail-content .detail-meta [data-goal-edit]');
+  const tile=event.target.closest('#detail-content [data-goal-edit], #detail-content .work-title');
   if(!tile)return;
   const key=tile.dataset.goalEdit;
   const titles={startDate:'Start date',targetDate:'Target date',periodLabel:'Period',assignments:'Goal owners and participants',taskAssignments:'Task assignees',milestoneAssignments:'Milestone owners and participants'};
-  if(!Object.hasOwn(titles,key))return;
+  const card=tile.closest('li.editable-work');
+  if(!card&&!['title','summary','status'].includes(key)&&!Object.hasOwn(titles,key))return;
   event.preventDefault();
   event.stopImmediatePropagation();
   const detail=tile.closest('#detail-content');
@@ -827,6 +828,16 @@ function editTile(event){
     return;
   }
   previous?.remove();
+  if(card||['title','summary','status'].includes(key)){
+    const goalId=detail.querySelector('[data-goal-status-id]')?.dataset.goalStatusId;
+    const goal=rows.find(r=>r.collection==='goals'&&!r.archived&&r.document_id===goalId);
+    const work=card?(card.dataset.editTaskId?{kind:'task',id:card.dataset.editTaskId}:{kind:'milestone',id:card.dataset.detailItemId}):null;
+    try{
+      if(!goal||!open(goal,work))throw Error('Refresh TimeLine to load this item.');
+      if(!work)field(key).focus();
+    }catch(error){window.alert(error.message);}
+    return;
+  }
   const panel=text('section','');
   panel.id='inline-editor';
   panel.className='month-card';
@@ -962,7 +973,7 @@ function renderPeople(active,activeWork,container,requested,sync){
     const picker=document.createElement('fieldset');
     picker.className='assignment-picker';
     picker.dataset.assignmentGroup=group;
-    picker.append(text('legend',caption));
+    picker.append(text('legend',requested==='taskAssignments'?caption.replace(/^Task assignees · /,''):caption));
 
     if(key==='finalOwnerId'){
       const select=document.createElement('select');
