@@ -47,16 +47,16 @@ if(roadmap){
     }
     if(message?.type==='timeline-edit'){
       const row=rows.find(r=>r.collection==='goals'&&r.document_id===message.id&&!r.archived);
-      if(row){
-        if(!open(row,message.work))return;
-        const requested=message.assignments===true?'assignments':message.field;
-        if(['title','summary','status','startDate','targetDate','periodLabel'].includes(requested))field(requested).focus();
-        if(['assignments','taskAssignments','milestoneAssignments'].includes(requested)){
-          taskAssignees.open=true;
-          const picker=taskAssignees.querySelector('[data-assignment-group="'+requested+'"] button, [data-assignment-group="'+requested+'"] select');
-          (picker||taskAssignees.querySelector('summary')).focus();
+      const requested=message.assignments===true?'assignments':message.field;
+      try{
+        if(!row)throw Error('This goal is no longer available. Refresh TimeLine.');
+        if(['taskAssignments','milestoneAssignments','assignments'].includes(requested)){
+          openPeople(row,message.assignments===true?'all':requested);
+          return;
         }
-      }
+        if(!open(row,message.work))return;
+        if(['title','summary','status','startDate','targetDate','periodLabel'].includes(requested))field(requested).focus();
+      }catch(error){window.alert('Unable to open the editor. '+error.message);}
     }
     if(message?.type==='timeline-goal-status')void changeRoadmapGoalStatus(message,event.source);
     if(message?.type==='timeline-new'){
@@ -806,16 +806,60 @@ function render(){const root=$('#records');root.replaceChildren();const q=$('#se
 let activeWork=null;
 const taskAssignees = document.createElement('details');
 field('json').closest('details').before(taskAssignees);
+function openPeople(row,group){
+  const current=workspace;
+  const draft=structuredClone(row);
+  const panel=document.createElement('dialog');
+  const heading=text('h2',({all:'Edit assignments',assignments:'Goal owners and participants',milestoneAssignments:'Milestone owners and participants',taskAssignments:'Task assignees'})[group]);
+  panel.setAttribute('aria-label',heading.textContent);
+  const fields=document.createElement('div');
+  renderPeople(draft,null,fields,group,()=>{});
+  const saveButton=text('button','Save'),cancel=text('button','Cancel'),feedback=text('p','');
+  feedback.setAttribute('role','alert');
+  const actions=document.createElement('div');
+  actions.className='toolbar';
+  actions.append(saveButton,cancel);
+  panel.append(heading,text('p',draft.body.title),fields,feedback,actions);
+  if(!fields.childElementCount){
+    feedback.textContent='No matching assignments available.';
+    saveButton.disabled=true;
+  }
+  cancel.onclick=()=>panel.close();
+  panel.onclose=()=>panel.remove();
+  panel.oncancel=e=>{if(cancel.disabled)e.preventDefault();};
+  saveButton.onclick=async()=>{
+    if(workspace!==current){panel.close();return;}
+    const controls=[...panel.querySelectorAll('button,select')];
+    controls.forEach(control=>control.disabled=true);
+    try{
+      await api.save(current,draft);
+    }catch(error){
+      feedback.textContent=error.message;
+      controls.forEach(control=>control.disabled=false);
+      return;
+    }
+    panel.close();
+    if(workspace===current)try{await load({background:true});}catch{status('Assignments saved. Refresh TimeLine to see them.');}
+  };
+  document.body.append(panel);
+  panel.showModal();
+  fields.querySelector('button')?.focus();
+}
 function renderTaskAssignees(){
   const summary=text('summary','People and assignments');
   taskAssignees.replaceChildren(summary);
+  renderPeople(active,activeWork,taskAssignees,'all',()=>{field('json').value=JSON.stringify(active.body,null,2);});
+  taskAssignees.hidden=taskAssignees.children.length===1;
+}
+function renderPeople(active,activeWork,container,requested,sync){
   const roster=rows.find(row=>row.collection==='config'&&!row.archived)?.body.users??[];
   const renderPicker=(record,key,caption,group)=>{
+    if(requested!=='all'&&group!==requested)return;
     const picker=document.createElement('fieldset');
     picker.className='assignment-picker';
     picker.dataset.assignmentGroup=group;
     picker.append(text('legend',caption));
-    const sync=()=>{field('json').value=JSON.stringify(active.body,null,2);};
+
     if(key==='finalOwnerId'){
       const select=document.createElement('select');
       select.setAttribute('aria-label',caption);
@@ -852,7 +896,7 @@ function renderTaskAssignees(){
       }
       if(!roster.length)picker.append(text('p','No participants registered.'));
     }
-    taskAssignees.append(picker);
+    container.append(picker);
   };
   const renderTasks=items=>{
     for(const task of items??[]){
@@ -877,7 +921,6 @@ function renderTaskAssignees(){
     }
     renderTasks(active.body.tasks);
   }
-  taskAssignees.hidden=taskAssignees.children.length===1;
 }
 function findEditableWork(body,work){
   if(!work?.id)return null;
