@@ -540,3 +540,23 @@ select {
 
 .goal-field-button:hover { background: rgb(127 151 190 / 12%); }
 .goal-field-button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+#inline-editor { margin: 14px 0 20px; padding: 16px; border-radius: 16px; box-shadow: none; }
+#inline-editor h3 { font-size: 17px; margin: 0 0 14px; }
+#inline-editor .assignment-picker { border: 0; min-width: 0; margin: 0; padding: 0; }
+#inline-editor .assignment-picker + .assignment-picker { margin-top: 16px; }
+#inline-editor legend { width: 100%; padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+#inline-editor .nav-button, #detail-content .nav-button { min-height: 44px; font: inherit; font-size: 14px; }
+#inline-editor .assignment-picker button { margin: 3px 6px 3px 0; border-radius: 24px; padding: 8px 13px; }
+#inline-editor [aria-pressed=true], #inline-editor > button:first-of-type { background: #1d4ed8; border-color: #3b82f6; color: white; }
+#inline-editor > button { margin: 14px 8px 0 0; min-width: 84px; }
+#inline-editor [role=alert]:empty { display: none; }
+#inline-editor input { width: 100%; box-sizing: border-box; }
+#detail-content .editable-work { position: relative; isolation: isolate; padding: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+#detail-content .editable-work:hover, #detail-content .editable-work:focus-within { border-color: var(--primary); background: var(--surface-soft); box-shadow: none; }
+.editable-work small { display: block; margin-top: 6px; color: var(--muted); }
+.editable-work strong + br { display: none; }
+.editable-work .work-title { appearance: none; background: transparent; padding: 0; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.editable-work .work-title::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: 12px; }
+.editable-work .work-title:focus-visible::after { outline: 2px solid var(--primary); }
+.editable-work > .nav-button { position: relative; z-index: 2; margin: 6px 6px 0 0; }
