@@ -99,6 +99,14 @@ parent.postMessage({type:'timeline-ready'},location.origin);
   statusButton.className='nav-button';
   statusButton.dataset.goalStatusId=goal.id;
   statusButton.textContent=isCompleted(goal)?'Reopen':'Mark as done';
+  for(const item of $('#detail-content').querySelectorAll('[data-goal-edit]')){
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='goal-field-button';
+    button.append(...item.childNodes);
+    item.append(button);
+    button.addEventListener('click',()=>parent.postMessage({type:'timeline-edit',id:goal.id,field:item.dataset.goalEdit},location.origin));
+  }
   const feedback=document.createElement('p');
   feedback.hidden=true;
   feedback.setAttribute('role','status');

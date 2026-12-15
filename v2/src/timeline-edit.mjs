@@ -12,6 +12,7 @@ const taskFields = {title,summary,...dates,assignedTo:participantIds,finalOwnerI
 const contentFields = {title,summary,...dates};
 const peopleFields = {ownerIds:participantIds,participantIds};
 const goalFields = {...contentFields,...peopleFields};
+const goalEditFields = {...goalFields,periodLabel:{type:'string',minLength:1,maxLength:80}};
 const placement = {milestoneId:nullableId,parentTaskId:nullableId,position};
 const goal = {goal:id,revision};
 const task = {...goal,taskId:id};
@@ -34,8 +35,8 @@ export const editingTools = [
     ['goal','taskId','revision'],{...task,...taskFields}),
   tool('move_timeline_task','Move a task within or between goals, milestones or parent tasks. The destination defaults to the current goal. Omit position to append, or supply a zero-based position. When changing goals, provide both current revisions.',
     ['goal','taskId','revision'],{...task,...placement,targetGoal:id,targetRevision:revision}),
-  tool('edit_timeline_goal','Edit an existing goal title, description, dates, owners or participants. Read the goal revision first.',
-    ['goal','revision'],{...goal,...goalFields}),
+  tool('edit_timeline_goal','Edit an existing goal title, description, dates, period, owners or participants. Read the goal revision first.',
+    ['goal','revision'],{...goal,...goalEditFields}),
   tool('add_timeline_milestone','Add a milestone with a stable ID and optional dates, owners and participants to an existing goal. Read the goal revision first.',
     ['goal','milestoneId','title','revision'],{...milestone,...goalFields}),
   tool('edit_timeline_milestone','Edit a milestone title, description, dates, owners or participants. Read the goal revision first.',
@@ -124,7 +125,7 @@ function insert(items,item,position=items.length){
 
 function editGoals(name,args,source,target){
   const record=source.body;
-  if(name==='edit_timeline_goal')return updateFields(record,args,goalFields);
+  if(name==='edit_timeline_goal')return updateFields(record,args,goalEditFields);
   if(name==='add_timeline_milestone'||name==='edit_timeline_milestone'){
     const existing=getMilestone(record,args.milestoneId);
     if(name==='edit_timeline_milestone'){

@@ -514,3 +514,17 @@ select {
     white-space: nowrap;
   }
 }
+
+.goal-field-button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  width: 100%;
+  padding: 0;
+  cursor: pointer;
+}
+.detail-meta [data-goal-edit] { padding: 0; }
+.detail-meta .goal-field-button { padding: 10px; min-height: 44px; border-radius: 12px; }
+.goal-field-button:hover, .goal-field-button:focus-visible { text-decoration: underline; }

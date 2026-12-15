@@ -661,21 +661,21 @@ function openDetail(goal) {
   const linkedDecisions = state.decisions.filter((decision) => (decision.relatedGoals || []).includes(goal.id));
 
   $('#detail-content').innerHTML = `
-    <h2 class="detail-title">${goal.emoji || ''} ${escapeHtml(goal.title)}</h2>
-    <p>${escapeHtml(goal.summary || '')}</p>
+    <h2 class="detail-title" data-goal-edit="title">${goal.emoji || ''} ${escapeHtml(goal.title)}</h2>
+    <p data-goal-edit="summary">${escapeHtml(goal.summary || '') || 'Add summary'}</p>
     <div class="chips">
       <span class="chip">${escapeHtml(goal.domain)}</span>
       <span class="chip">${escapeHtml(goal.category || '')}</span>
-      <span class="chip">${escapeHtml(goal.status)}</span>
+      <span class="chip" data-goal-edit="status">${escapeHtml(goal.status)}</span>
       <span class="chip">${escapeHtml(goal.priority)}</span>
     </div>
     <div class="detail-meta">
-      <div><span>Start date</span>${escapeHtml(goal.startDate || '—')}</div>
-      <div><span>Target date</span>${escapeHtml(goal.targetDate || '—')}</div>
-      <div><span>Goal owners and participants</span>${escapeHtml(people || '—')}</div>
-      ${workPeople.tasks ? `<div><span>Task assignees</span>${escapeHtml(workPeople.tasks)}</div>` : ''}
-      ${workPeople.milestones ? `<div><span>Milestone owners and participants</span>${escapeHtml(workPeople.milestones)}</div>` : ''}
-      <div><span>Period</span>${escapeHtml(goal.periodLabel || '—')}</div>
+      <div data-goal-edit="startDate"><span>Start date</span>${escapeHtml(goal.startDate || '—')}</div>
+      <div data-goal-edit="targetDate"><span>Target date</span>${escapeHtml(goal.targetDate || '—')}</div>
+      <div data-goal-edit="assignments"><span>Goal owners and participants</span>${escapeHtml(people || '—')}</div>
+      ${workPeople.tasks ? `<div data-goal-edit="taskAssignments"><span>Task assignees</span>${escapeHtml(workPeople.tasks)}</div>` : ''}
+      ${workPeople.milestones ? `<div data-goal-edit="milestoneAssignments"><span>Milestone owners and participants</span>${escapeHtml(workPeople.milestones)}</div>` : ''}
+      <div data-goal-edit="periodLabel"><span>Period</span>${escapeHtml(goal.periodLabel || '—')}</div>
     </div>
     <h3>Related bases</h3>
     <div class="chips">${bases.map((base) => `<span class="chip">${base.emoji} ${escapeHtml(base.name)}</span>`).join('') || '<span class="chip">No bases</span>'}</div>

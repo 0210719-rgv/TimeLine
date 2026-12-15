@@ -49,7 +49,13 @@ if(roadmap){
       const row=rows.find(r=>r.collection==='goals'&&r.document_id===message.id&&!r.archived);
       if(row){
         open(row);
-        if(message.assignments===true){taskAssignees.open=true;taskAssignees.querySelector('summary').focus();}
+        const requested=message.assignments===true?'assignments':message.field;
+        if(['title','summary','status','startDate','targetDate','periodLabel'].includes(requested))field(requested).focus();
+        if(['assignments','taskAssignments','milestoneAssignments'].includes(requested)){
+          taskAssignees.open=true;
+          const picker=taskAssignees.querySelector('select[data-assignment-group="'+requested+'"]');
+          (picker||taskAssignees.querySelector('summary')).focus();
+        }
       }
     }
     if(message?.type==='timeline-goal-status')void changeRoadmapGoalStatus(message,event.source);
@@ -803,10 +809,11 @@ function renderTaskAssignees(){
   const summary=text('summary','People and assignments');
   taskAssignees.replaceChildren(summary);
   const roster=rows.find(row=>row.collection==='config'&&!row.archived)?.body.users??[];
-  const renderPicker=(record,key,caption)=>{
+  const renderPicker=(record,key,caption,group)=>{
     const label=text('label',caption);
     const picker=document.createElement('select');
     picker.multiple=true;
+    picker.dataset.assignmentGroup=group;
     const selected=record[key]??[];
     for(const participant of roster){
       const option=text('option',participant.name);
@@ -824,24 +831,24 @@ function renderTaskAssignees(){
   };
   const renderTasks=items=>{
     for(const task of items??[]){
-      renderPicker(task,'assignedTo','Task assignees · '+(task.title||task.id));
+      renderPicker(task,'assignedTo','Task assignees · '+(task.title||task.id),'taskAssignments');
       renderTasks(task.subtasks);
     }
   };
   if(active.collection==='goals'){
-    renderPicker(active.body,'ownerIds','Goal owners');
-    renderPicker(active.body,'participantIds','Goal participants');
+    renderPicker(active.body,'ownerIds','Goal owners','assignments');
+    renderPicker(active.body,'participantIds','Goal participants','assignments');
     for(const milestone of active.body.milestones??[]){
       const title=milestone.title||milestone.id;
-      renderPicker(milestone,'ownerIds','Milestone owners · '+title);
-      renderPicker(milestone,'participantIds','Milestone participants · '+title);
+      renderPicker(milestone,'ownerIds','Milestone owners · '+title,'milestoneAssignments');
+      renderPicker(milestone,'participantIds','Milestone participants · '+title,'milestoneAssignments');
       renderTasks(milestone.tasks);
     }
     renderTasks(active.body.tasks);
   }
   taskAssignees.hidden=taskAssignees.children.length===1;
 }
-function syncFields(){renderTaskAssignees();field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
+function syncFields(){renderTaskAssignees();field('title').value=active.body.title||'';field('summary').value=active.body.summary||'';field('status').value=active.body.status||'';field('startDate').closest('label').hidden=active.collection!=='goals';field('periodLabel').closest('label').hidden=active.collection!=='goals';field('startDate').value=active.body.startDate||'';field('periodLabel').value=active.body.periodLabel||'';field('targetDate').value=active.body.targetDate||'';field('json').value=JSON.stringify(active.body,null,2);}
 function open(row){active=structuredClone(row);syncFields();$('#archive').hidden=!row.revision;$('#archive').textContent=row.archived?'Restore':'Archive';$('#edit-error').textContent='';dialog.showModal();}
 function logout(){clearIntegrationDraft();contextVersion++;contextRemote=null;contextRefresh.disabled=false;contextKind.value='all';contextSearch.value='';contextResults.replaceChildren();contextStatus.textContent='';clearAccount();api.signOut();++loadVersion;rows=[];workspace=null;preferenceUserId=null;showingCompleted=undefined;active=null;timelineAccess=false;fieldAccess=false;longevityAccess=false;closeField();clearJournal();if(dialog.open)dialog.close();edit.reset();$('#records').replaceChildren();$('#workspace').replaceChildren();app.hidden=true;if(roadmap){roadmap.removeAttribute('src');roadmap.hidden=true;manager.hidden=false;document.body.classList.remove('signed-in');}login.hidden=false;login.reset();register.reset();status('Signed out.');}
 login.onsubmit=async e=>{e.preventDefault();const button=login.querySelector('button[type=submit]')||login.querySelector('button');button.disabled=true;try{await api.signIn(login.elements.email.value,login.elements.password.value);const workspaces=await api.workspaces();$('#workspace').replaceChildren();for(const w of workspaces){const o=text('option',w.name);o.value=w.id;$('#workspace').append(o);}if(!workspaces.length){logout();status('No workspace membership yet. Contact the workspace owner.');return;}workspace=workspaces[0].id;finishCredentialForm(login);app.hidden=false;document.body.classList.add('signed-in');showRoadmap();await load();}catch(e){logout();status(e.message);}finally{button.disabled=false;}};
@@ -873,7 +880,7 @@ renderRoute();
 $('#logout').onclick=()=>{logout();signedIn=false;renderRoute();};$('#refresh').onclick=()=>load().catch(e=>status(e.message));$('#workspace').onchange=()=>{closeField();clearJournal();workspace=$('#workspace').value;restoreCompletedPreference();rows=[];if(roadmap)roadmap.src='/roadmap.html';render();load().catch(e=>status(e.message));};for(const id of ['collection','search','archived'])$('#'+id).oninput=render;
 $('#new').onclick=()=>{const id=crypto.randomUUID();open({document_id:id,collection:$('#collection').value,revision:0,body:{id,title:'',summary:'',status:'planned'}});};
 $('#cancel').onclick=()=>dialog.close();$('#apply-json').onclick=()=>{try{const body=JSON.parse(field('json').value);if(!body||Array.isArray(body)||body.id!==active.document_id)throw Error('Document ID must not change');active.body=body;syncFields();$('#edit-error').textContent='';}catch(e){$('#edit-error').textContent=e.message;}};
-async function save(archive){const buttons=[...edit.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);try{const body={...active.body,title:field('title').value.trim(),summary:field('summary').value,status:field('status').value,targetDate:field('targetDate').value||null};if(!body.title)throw Error('Title is required');await api.save(workspace,{...active,body,archived:archive});dialog.close();await load();}catch(e){$('#edit-error').textContent=e.message;status(e.message);}finally{buttons.forEach(b=>b.disabled=false);}}
+async function save(archive){const buttons=[...edit.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);try{const body={...active.body,title:field('title').value.trim(),summary:field('summary').value,status:field('status').value,targetDate:field('targetDate').value||null};if(!body.title)throw Error('Title is required');if(active.collection==='goals'&&(field('startDate').value||Object.hasOwn(active.body,'startDate')))body.startDate=field('startDate').value||null;if(active.collection==='goals'&&(field('periodLabel').value||Object.hasOwn(active.body,'periodLabel'))){body.periodLabel=field('periodLabel').value.trim();if(active.body.periodLabel&&!body.periodLabel)throw Error('Period is required');}if((body.startDate!==active.body.startDate||body.targetDate!==active.body.targetDate)&&body.startDate&&body.targetDate&&body.startDate>body.targetDate)throw Error('Target date must be on or after the start date');await api.save(workspace,{...active,body,archived:archive});dialog.close();await load();}catch(e){$('#edit-error').textContent=e.message;status(e.message);}finally{buttons.forEach(b=>b.disabled=false);}}
 edit.onsubmit=e=>{e.preventDefault();save(active.archived??false);};$('#archive').onclick=()=>save(!active.archived);
 if(api&&!recoveryToken){
   const button=login.querySelector('button[type=submit]');button.disabled=true;
