@@ -7,8 +7,11 @@ const title = {type:'string',minLength:1,maxLength:200};
 const summary = {type:'string',maxLength:4000};
 const date = {type:['string','null'],format:'date'};
 const dates = {startDate:date,targetDate:date};
-const taskFields = {title,summary,...dates,assignedTo:{type:'array',items:id,maxItems:50,uniqueItems:true},finalOwnerId:nullableId,priority:{type:'string',enum:['low','medium','high','critical']}};
+const participantIds = {type:'array',items:id,maxItems:50,uniqueItems:true};
+const taskFields = {title,summary,...dates,assignedTo:participantIds,finalOwnerId:nullableId,priority:{type:'string',enum:['low','medium','high','critical']}};
 const contentFields = {title,summary,...dates};
+const peopleFields = {ownerIds:participantIds,participantIds};
+const goalFields = {...contentFields,...peopleFields};
 const placement = {milestoneId:nullableId,parentTaskId:nullableId,position};
 const goal = {goal:id,revision};
 const task = {...goal,taskId:id};
@@ -27,16 +30,16 @@ export const addTask = tool('add_timeline_task',
   ['goal','taskId','title','revision'],{...task,...taskFields,...placement});
 
 export const editingTools = [
-  tool('edit_timeline_task','Edit a task or subtask title, description, priority or dates. Use null to clear a date. Read the goal revision first.',
+  tool('edit_timeline_task','Edit a task or subtask title, description, priority, assignees or dates. Use null to clear a date. Read the goal revision first.',
     ['goal','taskId','revision'],{...task,...taskFields}),
   tool('move_timeline_task','Move a task within or between goals, milestones or parent tasks. The destination defaults to the current goal. Omit position to append, or supply a zero-based position. When changing goals, provide both current revisions.',
     ['goal','taskId','revision'],{...task,...placement,targetGoal:id,targetRevision:revision}),
-  tool('edit_timeline_goal','Edit an existing goal title, description or dates. Read the goal revision first.',
-    ['goal','revision'],{...goal,...contentFields}),
-  tool('add_timeline_milestone','Add a milestone with a stable ID and optional dates to an existing goal. Read the goal revision first.',
-    ['goal','milestoneId','title','revision'],{...milestone,...contentFields}),
-  tool('edit_timeline_milestone','Edit a milestone title, description or dates. Read the goal revision first.',
-    ['goal','milestoneId','revision'],{...milestone,...contentFields}),
+  tool('edit_timeline_goal','Edit an existing goal title, description, dates, owners or participants. Read the goal revision first.',
+    ['goal','revision'],{...goal,...goalFields}),
+  tool('add_timeline_milestone','Add a milestone with a stable ID and optional dates, owners and participants to an existing goal. Read the goal revision first.',
+    ['goal','milestoneId','title','revision'],{...milestone,...goalFields}),
+  tool('edit_timeline_milestone','Edit a milestone title, description, dates, owners or participants. Read the goal revision first.',
+    ['goal','milestoneId','revision'],{...milestone,...goalFields}),
   tool('list_timeline_participants','Read assignable TimeLine participants and their configuration revision.',[],{},{readOnly:true}),
   tool('add_timeline_participant','Add a person or assistant as an assignable participant. This does not grant workspace access. Read the participant configuration revision first.',
     ['participantId','name','revision'],{participantId:id,revision,...domainFields,kind:{type:'string',enum:['person','assistant']}}),
@@ -121,16 +124,16 @@ function insert(items,item,position=items.length){
 
 function editGoals(name,args,source,target){
   const record=source.body;
-  if(name==='edit_timeline_goal')return updateFields(record,args,contentFields);
+  if(name==='edit_timeline_goal')return updateFields(record,args,goalFields);
   if(name==='add_timeline_milestone'||name==='edit_timeline_milestone'){
     const existing=getMilestone(record,args.milestoneId);
     if(name==='edit_timeline_milestone'){
       if(!existing)fail('not_found');
-      return updateFields(existing,args,contentFields);
+      return updateFields(existing,args,goalFields);
     }
     if(existing)fail('id_exists');
     const item={id:args.milestoneId,status:'planned',tasks:[]};
-    updateFields(item,args,contentFields);
+    updateFields(item,args,goalFields);
     getItems(record,'milestones').push(item);
     return;
   }
@@ -208,11 +211,11 @@ export async function editTimeline(request,name,args){
       users.push(participant);
     }else if(domains)editDomains(name,args,source);
     else{
-      if(Object.hasOwn(args,'assignedTo')||args.finalOwnerId){
+      const ids=[...(args.assignedTo??[]),...(args.ownerIds??[]),...(args.participantIds??[]),...(args.finalOwnerId?[args.finalOwnerId]:[])];
+      if(ids.length){
         const roster=await request('read_participants',['config'],null);
         if(roster.error)return roster;
         const users=roster.documents[0]?.body.users??[];
-        const ids=[...(args.assignedTo??[]),...(args.finalOwnerId?[args.finalOwnerId]:[])];
         if(ids.some(id=>!users.some(user=>user.id===id)))fail('participant_not_found');
       }
       editGoals(name,args,source,target);

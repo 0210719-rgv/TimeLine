@@ -47,7 +47,10 @@ if(roadmap){
     }
     if(message?.type==='timeline-edit'){
       const row=rows.find(r=>r.collection==='goals'&&r.document_id===message.id&&!r.archived);
-      if(row)open(row);
+      if(row){
+        open(row);
+        if(message.assignments===true){taskAssignees.open=true;taskAssignees.querySelector('summary').focus();}
+      }
     }
     if(message?.type==='timeline-goal-status')void changeRoadmapGoalStatus(message,event.source);
     if(message?.type==='timeline-new'){
@@ -797,34 +800,44 @@ function render(){const root=$('#records');root.replaceChildren();const q=$('#se
 const taskAssignees = document.createElement('details');
 field('json').closest('details').before(taskAssignees);
 function renderTaskAssignees(){
-  const summary=text('summary','Task assignees');
+  const summary=text('summary','People and assignments');
   taskAssignees.replaceChildren(summary);
   const roster=rows.find(row=>row.collection==='config'&&!row.archived)?.body.users??[];
+  const renderPicker=(record,key,caption)=>{
+    const label=text('label',caption);
+    const picker=document.createElement('select');
+    picker.multiple=true;
+    const selected=record[key]??[];
+    for(const participant of roster){
+      const option=text('option',participant.name);
+      option.value=participant.id;
+      option.selected=selected.includes(participant.id);
+      picker.append(option);
+    }
+    picker.onchange=()=>{
+      const unavailable=selected.filter(id=>!roster.some(person=>person.id===id));
+      record[key]=[...unavailable,...Array.from(picker.selectedOptions,option=>option.value)];
+      field('json').value=JSON.stringify(active.body,null,2);
+    };
+    label.append(picker);
+    taskAssignees.append(label);
+  };
   const renderTasks=items=>{
     for(const task of items??[]){
-      const label=text('label',task.title||task.id);
-      const picker=document.createElement('select');
-      const assigned=Array.isArray(task.assignedTo)?task.assignedTo:[];
-      picker.multiple=true;
-      for(const participant of roster){
-        const option=text('option',participant.name);
-        option.value=participant.id;
-        option.selected=assigned.includes(participant.id);
-        picker.append(option);
-      }
-      picker.onchange=()=>{
-        const unavailable=assigned.filter(id=>!roster.some(person=>person.id===id));
-        task.assignedTo=[...unavailable,...Array.from(picker.selectedOptions,option=>option.value)];
-        field('json').value=JSON.stringify(active.body,null,2);
-      };
-      label.append(picker);
-      taskAssignees.append(label);
+      renderPicker(task,'assignedTo','Task assignees · '+(task.title||task.id));
       renderTasks(task.subtasks);
     }
   };
   if(active.collection==='goals'){
+    renderPicker(active.body,'ownerIds','Goal owners');
+    renderPicker(active.body,'participantIds','Goal participants');
+    for(const milestone of active.body.milestones??[]){
+      const title=milestone.title||milestone.id;
+      renderPicker(milestone,'ownerIds','Milestone owners · '+title);
+      renderPicker(milestone,'participantIds','Milestone participants · '+title);
+      renderTasks(milestone.tasks);
+    }
     renderTasks(active.body.tasks);
-    for(const milestone of active.body.milestones??[])renderTasks(milestone.tasks);
   }
   taskAssignees.hidden=taskAssignees.children.length===1;
 }

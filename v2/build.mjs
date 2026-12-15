@@ -111,7 +111,12 @@ parent.postMessage({type:'timeline-ready'},location.origin);
   });
   const actions=document.createElement('div');
   actions.className='timeline-view-actions';
-  actions.append(statusButton,editButton);
+  const peopleButton=document.createElement('button');
+  peopleButton.type='button';
+  peopleButton.className='nav-button';
+  peopleButton.textContent='Edit assignments';
+  peopleButton.addEventListener('click',()=>parent.postMessage({type:'timeline-edit',id:goal.id,assignments:true},location.origin));
+  actions.append(statusButton,editButton,peopleButton);
   $('#detail-content').prepend(actions,feedback);
   for(const item of document.querySelectorAll('#detail-content .milestone-list li')){
     const milestone=(goal.milestones||[]).find(candidate=>candidate.id===item.dataset.detailItemId);

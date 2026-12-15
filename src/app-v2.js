@@ -218,6 +218,9 @@ function goalMatches(goal) {
 
   if (f.user !== 'all') {
     const people = new Set([...(goal.ownerIds || []), ...(goal.participantIds || [])]);
+    for (const milestone of goal.milestones || []) {
+      for (const id of [...(milestone.ownerIds || []), ...(milestone.participantIds || [])]) people.add(id);
+    }
     if (!people.has(f.user) && !taskEntries(goal).some(({ task }) => taskMatchesUser(task))) return false;
   }
   if (!state.filters.domains.includes(goal.domain)) return false;
@@ -666,12 +669,16 @@ function openDetail(goal) {
 }
 
 function renderMilestoneDetail(goal, milestone) {
+  const users = maps().users;
+  const people = [...new Set([...(milestone.ownerIds || []), ...(milestone.participantIds || [])])]
+    .map((id) => users[id]?.name || id).join(', ');
   const targetDate = milestone.targetDate || '';
   const isClickable = Boolean(targetDate);
   return `
     <li class="${isClickable ? 'detail-clickable' : ''}" data-detail-item-id="${escapeHtml(milestone.id || '')}" data-goal-id="${escapeHtml(goal.id)}" data-target-date="${escapeHtml(targetDate)}" ${isClickable ? 'tabindex="0" role="button"' : ''}>
       <strong>${escapeHtml(milestone.title)}</strong><br>
       <small>${escapeHtml(milestone.status)} · target ${escapeHtml(targetDate || '—')}</small>
+      ${people ? `<p>Milestone owners and participants · ${escapeHtml(people)}</p>` : ''}
       <p>${escapeHtml(milestone.summary || '')}</p>
       ${isClickable ? '<span class="detail-item-hint">Click to open this milestone in timeline</span>' : ''}
     </li>
