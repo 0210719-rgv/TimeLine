@@ -53,7 +53,7 @@ if(roadmap){
         if(['title','summary','status','startDate','targetDate','periodLabel'].includes(requested))field(requested).focus();
         if(['assignments','taskAssignments','milestoneAssignments'].includes(requested)){
           taskAssignees.open=true;
-          const picker=taskAssignees.querySelector('select[data-assignment-group="'+requested+'"]');
+          const picker=taskAssignees.querySelector('[data-assignment-group="'+requested+'"] button, [data-assignment-group="'+requested+'"] select');
           (picker||taskAssignees.querySelector('summary')).focus();
         }
       }
@@ -811,25 +811,48 @@ function renderTaskAssignees(){
   taskAssignees.replaceChildren(summary);
   const roster=rows.find(row=>row.collection==='config'&&!row.archived)?.body.users??[];
   const renderPicker=(record,key,caption,group)=>{
-    const label=text('label',caption);
-    const picker=document.createElement('select');
-    picker.multiple=key!=='finalOwnerId';
+    const picker=document.createElement('fieldset');
+    picker.className='assignment-picker';
     picker.dataset.assignmentGroup=group;
-    const selected=picker.multiple?(record[key]??[]):[record[key]].filter(Boolean);
-    if(!picker.multiple){const option=text('option','None');option.value='';picker.append(option);}
-    for(const participant of roster){
-      const option=text('option',participant.name);
-      option.value=participant.id;
-      option.selected=selected.includes(participant.id);
-      picker.append(option);
+    picker.append(text('legend',caption));
+    const sync=()=>{field('json').value=JSON.stringify(active.body,null,2);};
+    if(key==='finalOwnerId'){
+      const select=document.createElement('select');
+      select.setAttribute('aria-label',caption);
+      const none=text('option','None');
+      none.value='';
+      select.append(none);
+      for(const participant of roster){
+        const option=text('option',participant.name);
+        option.value=participant.id;
+        select.append(option);
+      }
+      if(record[key]&&!roster.some(person=>person.id===record[key])){
+        const current=text('option',record[key]);
+        current.value=record[key];
+        select.append(current);
+      }
+      select.value=record[key]??'';
+      select.onchange=()=>{record[key]=select.value||null;sync();};
+      picker.append(select);
+    }else{
+      const selected=new Set(record[key]??[]);
+      for(const participant of roster){
+        const button=text('button',participant.name);
+        button.type='button';
+        button.setAttribute('aria-pressed',String(selected.has(participant.id)));
+        button.onclick=()=>{
+          if(selected.has(participant.id))selected.delete(participant.id);
+          else selected.add(participant.id);
+          button.setAttribute('aria-pressed',String(selected.has(participant.id)));
+          record[key]=[...selected];
+          sync();
+        };
+        picker.append(button);
+      }
+      if(!roster.length)picker.append(text('p','No participants registered.'));
     }
-    picker.onchange=()=>{
-      const unavailable=selected.filter(id=>!roster.some(person=>person.id===id));
-      record[key]=picker.multiple?[...unavailable,...Array.from(picker.selectedOptions,option=>option.value)]:picker.value||null;
-      field('json').value=JSON.stringify(active.body,null,2);
-    };
-    label.append(picker);
-    taskAssignees.append(label);
+    taskAssignees.append(picker);
   };
   const renderTasks=items=>{
     for(const task of items??[]){

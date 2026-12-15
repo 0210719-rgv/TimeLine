@@ -67,3 +67,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 @media(max-width:350px){.longevity-overview-grid,#longevity-workspace .personal-record-fields{grid-template-columns:1fr}}
 
 #orbit-context{max-width:1190px;margin:auto;padding:38px 28px;color:#e3eaff}#orbit-context h1{font-size:clamp(28px,4vw,43px);letter-spacing:-.04em;margin:0 0 10px}#orbit-context>p{color:var(--orbit-muted)}#orbit-context input{width:100%;max-width:520px;margin:12px 0;min-height:44px;font-size:16px}#orbit-context .orbit-grid .app-card{grid-column:auto}#orbit-context .app-card h2{font-size:18px;margin:0}#orbit-context .app-card a{color:var(--accent)}@media(max-width:560px){#orbit-context{padding:27px 16px}}
+.assignment-picker {
+  border: 0;
+  padding: 4px 0 0;
+  margin: 12px 0;
+  min-width: 0;
+}
+.assignment-picker button {
+  min-height: 44px;
+  margin: 4px 6px 0 0;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+.assignment-picker button[aria-pressed="true"] {
+  outline: 2px solid #8bb9ff;
+  outline-offset: -2px;
+}
+.assignment-picker button[aria-pressed="true"]::before { content: '✓ '; }
