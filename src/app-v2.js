@@ -218,7 +218,7 @@ function goalMatches(goal) {
 
   if (f.user !== 'all') {
     const people = new Set([...(goal.ownerIds || []), ...(goal.participantIds || [])]);
-    if (!people.has(f.user)) return false;
+    if (!people.has(f.user) && !taskEntries(goal).some(({ task }) => taskMatchesUser(task))) return false;
   }
   if (!state.filters.domains.includes(goal.domain)) return false;
   if (f.base !== 'all' && !(goal.bases || []).includes(f.base)) return false;
@@ -345,6 +345,40 @@ function tasksForGoal(goal) {
   return [...(goal.tasks || []), ...(goal.milestones || []).flatMap((milestone) => milestone.tasks || [])];
 }
 
+function taskEntries(goal) {
+  function flatten(tasks, type) {
+    return tasks.flatMap((task) => [
+      { task, type },
+      ...flatten(task.subtasks || [], 'subtask')
+    ]);
+  }
+  return flatten(tasksForGoal(goal), 'task');
+}
+
+function taskMatchesUser(task) {
+  const user = state.filters.user;
+  return user === 'all' || (task.assignedTo || []).includes(user) || task.finalOwnerId === user;
+}
+
+function renderTaskList(goals, { undatedOnly = false } = {}) {
+  const users = maps().users;
+  const items = goals.flatMap((goal) => taskEntries(goal)
+    .filter(({ task }) => taskMatchesUser(task) && showTimelineItem(task))
+    .filter(({ task }) => !undatedOnly || (!task.startDate && !task.targetDate))
+    .map(({ task }) => {
+      const people = [...new Set([...(task.assignedTo || []), task.finalOwnerId].filter(Boolean))]
+        .map((id) => users[id]?.name || id).join(', ');
+      return `<article class="stat-card">
+        <h3>${escapeHtml(task.title || task.id)}</h3>
+        <p>${escapeHtml(goal.title)} · ${escapeHtml(people || 'Unassigned')}</p>
+        <p>${escapeHtml(task.targetDate ? 'Due ' + task.targetDate : task.startDate ? 'Starts ' + task.startDate : 'No date')}${isCompleted(task) ? ' · Done' : ''}</p>
+      </article>`;
+    }));
+  const title = undatedOnly ? 'Tasks without dates' : 'Tasks';
+  if (undatedOnly && !items.length) return '';
+  return `<h3>${title}</h3><div class="card-grid">${items.join('') || '<p class="goal-summary">No tasks match these filters.</p>'}</div>`;
+}
+
 function sortPeriods(a, b) {
   const firstYear = (value) => Number(String(value).match(/\d{4}/)?.[0] || 9999);
   return firstYear(a) - firstYear(b);
@@ -447,6 +481,7 @@ function renderExpandedPeriod(root, period) {
           ${months.map((month) => renderMonthColumn(month, itemsByMonth[month.key] || [])).join('')}
         </div>
       </div>
+      ${renderTaskList(goals, { undatedOnly: true })}
     </div>
   `;
 
@@ -527,10 +562,9 @@ function buildMonthlyItems(goals, months) {
       addDateItems(milestone, 'milestone');
     });
 
-    tasksForGoal(goal).forEach((task) => {
-      addDateItems(task, 'task');
-      (task.subtasks || []).forEach((subtask) => addDateItems(subtask, 'subtask'));
-    });
+    for (const { task, type } of taskEntries(goal)) {
+      if (taskMatchesUser(task)) addDateItems(task, type);
+    }
   });
 
   return output;
@@ -721,6 +755,7 @@ function renderDashboard(root) {
       <article class="stat-card"><h3>${state.resources.length}</h3><p>Resources</p></article>
       <article class="stat-card"><h3>${overdue.length}</h3><p>Overdue milestones</p></article>
     </div>
+    ${renderTaskList(goals)}
     <h3>Goals by base</h3>
     <div class="card-grid">${(state.config.bases || []).map((base) => `<article class="stat-card"><h3>${base.emoji} ${baseCounts[base.id] || 0}</h3><p>${escapeHtml(base.name)}</p></article>`).join('')}</div>
     <h3>Goals by domain</h3>
