@@ -112,6 +112,8 @@ export function createApi({url,key,transport=fetch,storage=null}) {
       }
       return projectContext(rows,options);
     },
+    saveMove(w,pair){return request('/rest/v1/rpc/save_timeline_move',{method:'POST',body:{w,documents:pair.map(({body,revision})=>({id:body.id,revision,body}))}});},
     save(workspace,row){return request('/rest/v1/rpc/save_timeline_document',{method:'POST',body:{w:workspace,c:row.collection,d:row.document_id,payload:row.body,expected_revision:row.revision??0,archive_document:row.archived??false}});}
   };
 }
+

@@ -85,3 +85,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
   outline-offset: -2px;
 }
 .assignment-picker button[aria-pressed="true"]::before { content: '✓ '; }
+
+#editor {max-height:88dvh;overflow:auto;width:min(34rem,92vw);box-sizing:border-box}
+#editor :is(input,textarea,select,details,.record-options){box-sizing:border-box;min-width:0;max-width:100%}
+#editor .record-options{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin:16px 0}
+#editor .record-options details{background:#172438;border-radius:12px;padding:12px;overflow-wrap:anywhere}
+#editor .record-options summary{cursor:pointer;font-weight:600}
+#editor .record-options details label{display:flex;align-items:center;gap:10px;min-height:44px}
+#editor .record-options input[type=checkbox]{width:20px;height:20px;order:-1;flex:none}
+#editor .record-options button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+#editor .record-options button:is(:hover,:focus-visible){background:#2454a0}
+#editor .toolbar{flex-wrap:wrap}

@@ -11,6 +11,7 @@ await mkdir(output,{recursive:true});
 for(const name of ['index.html','style.css','app.mjs'])await copyFile(resolve(base,'web',name),resolve(output,name));
 await writeFile(resolve(output,'orbit-logo.png'),Buffer.from((await readFile(resolve(base,'web/orbit-logo.base64'),'utf8')).trim(),'base64'));
 await copyFile(resolve(base,'src/api.mjs'),resolve(output,'api.mjs'));
+await copyFile(resolve(base,'src/timeline-edit.mjs'),resolve(output,'timeline-edit.mjs'));
 await writeFile(resolve(output,'config.mjs'),`export const configuration = ${JSON.stringify({url,key,accountsEnabled:process.env.ORBIT_ACCOUNTS_ENABLED==='1'})};\n`);
 if(process.env.ORBIT_ACCOUNTS_ENABLED==='1'){
   const fieldSource=await mkdtemp(resolve(tmpdir(),'orbit-field-'));
@@ -82,7 +83,7 @@ window.addEventListener('message',event=>{
   if(detailId){
     const goal=state.goals.find(candidate=>candidate.id===detailId);
     if(!goal)closeDetail();
-    else if(JSON.stringify(previousGoal)!==JSON.stringify(goal)){
+    else if(JSON.stringify(previousGoal)!==JSON.stringify(goal)||event.data.refreshDetail){
       const scrollTop=detailPanel.scrollTop;
       openDetail(goal);
       detailPanel.scrollTop=scrollTop;
@@ -94,6 +95,34 @@ parent.postMessage({type:'timeline-ready'},location.origin);
     source=source.replace("  wireMilestoneDetailItems();",`  const editButton=document.createElement('button');
   editButton.type='button';editButton.className='nav-button';editButton.textContent='Edit goal';
   editButton.addEventListener('click',()=>parent.postMessage({type:'timeline-edit',id:goal.id},location.origin));
+  function sectionAction(section,label,index){
+    const button=document.createElement('button');
+    button.type='button';button.className='nav-button';button.textContent=label;
+    button.onclick=e=>{e.stopPropagation();parent.postMessage({type:'timeline-section',id:goal.id,section,index},location.origin);};
+    return button;
+  }
+  const content=$('#detail-content');
+  const ideas=state.ideas.filter(item=>item.relatedGoals?.includes(goal.id));
+  const ideaTitle=document.createElement('h3');ideaTitle.textContent='Ideas';
+  const ideaList=document.createElement('ul');ideaList.className='task-list';
+  for(const idea of ideas){const li=document.createElement('li');li.textContent=idea.title;ideaList.append(li);}
+  content.append(ideaTitle,ideaList);
+  for(const heading of content.querySelectorAll('h3')){
+    const section=new Map([['Related bases','bases'],['Tasks','tasks'],['Milestones','milestones'],['Linked resources','resources'],['Decisions','decisions'],['Notes','notes'],['Ideas','ideas']]).get(heading.textContent.trim());
+    if(!section)continue;
+    const list=heading.nextElementSibling;
+    if(section==='notes')list.style.whiteSpace='pre-wrap';
+    const items={resources:linkedResources,decisions:linkedDecisions,ideas}[section];
+    items?.forEach((item,i)=>{
+      const li=list.children[i];
+      if(!li)return;
+      const button=sectionAction(section,item.title,item.id);
+      button.style.cssText='width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere';
+      if(li.firstElementChild)li.firstElementChild.replaceWith(button);else li.replaceChildren(button);
+    });
+    const add=sectionAction(section,section==='bases'?'Edit':'+ Add');
+    add.style.marginLeft='12px';heading.append(add);
+  }
   const statusButton=document.createElement('button');
   statusButton.type='button';
   statusButton.className='nav-button';
@@ -212,4 +241,5 @@ const nameEl=document.createElement('span'); nameEl.className='domain-name'; nam
   }
   await writeFile(resolve(output,name),source);
 }
+
 

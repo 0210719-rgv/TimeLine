@@ -21,7 +21,7 @@ function restoreCompletedPreference(){
 }
 function sendRoadmap(background=false){
   if(roadmap?.contentWindow && workspace && rows.some(row=>row.collection==='config'&&!row.archived)){
-    roadmap.contentWindow.postMessage({type:'timeline-data',rows,showCompleted:showingCompleted,background:background===true},location.origin);
+    roadmap.contentWindow.postMessage({type:'timeline-data',rows,showCompleted:showingCompleted,refreshDetail:true,background:background===true},location.origin);
   }
 }
 function showRoadmap(){
@@ -49,6 +49,7 @@ if(roadmap){
       const key=completedPreferenceKey();
       if(key)try{localStorage.setItem(key,String(showingCompleted));}catch{}
     }
+    if(message?.type==='timeline-section')handleSection(message);
     if(message?.type==='timeline-edit'){
       const row=rows.find(r=>r.collection==='goals'&&r.document_id===message.id&&!r.archived);
       const requested=message.assignments===true?'assignments':message.field;
@@ -753,7 +754,7 @@ async function load({background=false}={}){
 
 let syncingTimeline=false;
 async function syncTimeline(){
-  if(syncingTimeline||!signedIn||!timelineAccess||!workspace||document.hidden||
+  if(dialog.open||roadmap?.contentDocument?.querySelector('#inline-editor[data-dirty]')||syncingTimeline||!signedIn||!timelineAccess||!workspace||document.hidden||
     (app.hidden&&home.hidden&&contextPanel.hidden))return;
   syncingTimeline=true;
   try{await load({background:true});}
@@ -810,6 +811,227 @@ function render(){const root=$('#records');root.replaceChildren();const q=$('#se
 let activeWork=null;
 const taskAssignees = document.createElement('details');
 field('json').closest('details').before(taskAssignees);
+import {editGoals} from './timeline-edit.mjs';
+
+const extra=text('section','');
+extra.className='record-options';
+taskAssignees.after(extra);
+let applyOptions, editorWorkspace;
+const todayLocal=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Dublin'});
+function visitWork(goal,fn){
+  function walk(parent,key,kind){
+    for(const item of parent[key]||[]){
+      fn(item,parent,key,kind);
+      walk(item,kind==='task'?'subtasks':'tasks','task');
+    }
+  }
+  walk(goal,'milestones','milestone');
+  walk(goal,'tasks','task');
+}
+function newWork(row,kind,parent=row.body){
+  const draft=structuredClone(row);
+  const target=parent===row.body?draft.body:findEditableWork(draft.body,parent);
+  if(!target)throw Error('Parent no longer available');
+  const id=crypto.randomUUID();
+  const key=kind==='milestone'?'milestones':parent.kind==='task'?'subtasks':'tasks';
+  (target[key]??=[]).push({id,title:'',status:'planned',[kind==='task'?'subtasks':'tasks']:[]});
+  open(draft,{kind,id});
+  $('#edit-heading').textContent=key==='subtasks'?'New subtask':'New '+kind;
+  field('title').focus();
+}
+function handleSection(message){
+  const row=rows.find(r=>r.collection==='goals'&&!r.archived&&r.document_id===message.id);
+  if(!row||dialog.open)return;
+  if(roadmap.contentDocument?.querySelector('#inline-editor[data-dirty],#inline-editor[data-saving]')){
+    window.alert('Save or cancel your changes first.');return;
+  }
+  const {section,index}=message;
+  if(['tasks','milestones'].includes(section))return newWork(row,section.slice(0,-1));
+  if(section==='notes'||section==='bases'){
+    open(row);
+    const input=extra.querySelector('[data-name="'+section+'"]');
+    if(section==='notes')input.value+=(input.value?'\n\n':'')+todayLocal()+' · ';
+    input.focus();return;
+  }
+  if(!['resources','decisions','ideas'].includes(section))return;
+  const existing=rows.find(r=>r.collection===section&&r.document_id===index&&!r.archived);
+  if(index){if(existing)open(existing);return;}
+  const id=crypto.randomUUID();
+  open({collection:section,document_id:id,revision:0,body:{id,title:'',date:todayLocal(),relatedGoals:[row.document_id]}});
+  $('#edit-heading').textContent='New '+section.slice(0,-1);
+}
+function optionsFor(record){
+  extra.replaceChildren();
+  editorWorkspace=workspace;
+  const readers=[];
+  const config=rows.find(r=>r.collection==='config'&&!r.archived)?.body||{};
+  function input(label,type,value,container=extra){
+    const wrapper=text('label',label);
+    const el=text(['select','textarea'].includes(type)?type:'input','');
+    if(el.tagName==='INPUT')el.type=type;
+    el.value=value??'';
+    wrapper.append(el);container.append(wrapper);
+    return el;
+  }
+  function bind(key,label,type='text',choices=null){
+    const initial=record[key]??'';
+    const el=input(label,type,initial);
+    el.dataset.name=key;
+    if(choices){
+      el.add(new Option('Choose…',''));
+      for(const entry of choices)el.add(new Option(entry.name||entry.title||entry.id,entry.id));
+      if(initial&&![...el.options].some(o=>o.value===initial))el.add(new Option(initial,initial));
+      el.value=initial;
+    }
+    const before=el.value;
+    readers.push(item=>{if(el.value!==before)item[key]=el.value;});
+    return el;
+  }
+  function links(key,label,choices){
+    const box=text('details','');box.append(text('summary',label));extra.append(box);
+    box.dataset.name=key;box.tabIndex=-1;
+    const ids=new Set(record[key]||[]);
+    for(const entry of choices){
+      const check=input(entry.title||entry.name||entry.id,'checkbox','',box);
+      check.checked=ids.has(entry.id);
+      check.onchange=()=>check.checked?ids.add(entry.id):ids.delete(entry.id);
+    }
+    if(!choices.length)box.append(text('p','No records available.'));
+    readers.push(item=>{if(record[key]||ids.size)item[key]=[...ids];});
+  }
+  function action(label,run){
+    const b=text('button',label);b.type='button';b.onclick=run;extra.append(b);
+  }
+  const available=c=>rows.filter(r=>!r.archived&&r.collection===c).map(r=>r.body);
+  let move;
+  if(active.collection==='goals'){
+    const statusControl=field('status');
+    const choices=text('select','');
+    choices.name='status';
+    const current=record.status??'';
+    for(const value of new Set([current,...(config.statuses||[]),'planned','active','completed'])){
+      choices.add(new Option(value||'Unspecified',value));
+    }
+    statusControl.replaceWith(choices);
+    bind('priority','Priority','select',['low','medium','high','critical'].map(id=>({id})));
+    if(!activeWork){
+      const domain=bind('domain','Domain','select',config.domains||[]);
+      domain.required=true;
+      if(!active.revision&&!domain.value&&domain.options.length>1)domain.selectedIndex=1;
+      bind('category','Category');
+      links('bases','Related bases',config.bases||[]);
+    }
+    const tags=input('Tags, separated by commas','text',(record.tags||[]).join(', '));
+    const initial=tags.value;
+    readers.push(item=>{if(tags.value!==initial)item.tags=[...new Set(tags.value.split(',').map(t=>t.trim()).filter(Boolean))];});
+    if(activeWork?.kind==='task'){
+      const goals=rows.filter(r=>r.collection==='goals'&&!r.archived&&r.document_id!==active.document_id);
+      const dest=input('Goal','select');
+      const parent=input('Place under','select');
+      const position=input('Position (first is 1)','number');
+      position.min=1;
+      for(const row of [active,...goals])dest.add(new Option(row.body.title,row.document_id));
+      let placements,original,index;
+      function populate(){
+        const row=[active,...goals][dest.selectedIndex];
+        placements=[{node:row.body,args:{},label:'Goal directly'}];
+        const blocked=new Set([record]);
+        visitWork(row.body,(node,p,key,kind)=>{
+          if(node===record){original=p;index=p[key].indexOf(node);}
+          if(blocked.has(p)||node===record){blocked.add(node);return;}
+          placements.push({node,args:kind==='task'?{parentTaskId:node.id}:{milestoneId:node.id},label:kind+' · '+node.title});
+        });
+        parent.replaceChildren(...placements.map((x,i)=>new Option(x.label,String(i))));
+        parent.selectedIndex=Math.max(0,placements.findIndex(x=>x.node===original));
+        position.value='';
+      }
+      dest.onchange=populate;populate();
+      move=(source)=>{
+        const choice=placements[parent.selectedIndex];
+        const args={taskId:record.id,...choice.args};
+        if(position.value)args.position=Number(position.value)-1;
+        if(!dest.selectedIndex&&choice.node===original&&(args.position==null||args.position===index))return;
+        const target=dest.selectedIndex?structuredClone(goals[dest.selectedIndex-1]):source;
+        editGoals('move_timeline_task',args,source,target);
+        if(source!==target)return target;
+      };
+    }
+    if(activeWork){
+      for(const c of ['resources','decisions','ideas'])links(c.slice(0,-1)+'Ids','Linked '+c,available(c));
+    }
+  }else if(['decisions','resources','ideas','reviews'].includes(active.collection)){
+    const statusInput=text('input','');statusInput.name='status';field('status').replaceWith(statusInput);
+    bind('date','Date','date');
+    if(active.collection==='resources'){
+      bind('url','URL','url');bind('resourceType','Resource type');
+    }
+    links('relatedGoals','Related goals',available('goals'));
+  }
+  if(typeof record.notes==='string'||record.notes==null){
+    const notes=bind('notes','Notes','textarea');
+    notes.rows=4;
+    action('Add dated note',()=>{notes.value+=(notes.value?'\n\n':'')+todayLocal()+' · ';notes.focus();});
+  }
+  applyOptions=(item,source)=>{readers.forEach(read=>read(item));return move?.(source);};
+}
+function workActions(record){
+  if(active.collection!=='goals'||!active.revision||active.archived)return;
+  const actions=text('div','');actions.className='toolbar';
+  extra.append(actions);
+  function add(name,run){
+    const b=text('button',name);b.type='button';
+    b.onclick=()=>{if(edit.reportValidity())save(false,run);};
+    actions.append(b);
+  }
+  const kind=activeWork?.kind;
+  const parent=kind?{kind,id:record.id}:undefined;
+  add(kind==='task'?'Save & add subtask':'Save & add task',{create:'task',parent});
+  if(!kind)add('Save & add milestone',{create:'milestone'});
+  add('Save & duplicate',{duplicate:true});
+  if(kind)add('Archive '+kind,{remove:true});
+  else for(const entry of record.archivedWork||[])add('Restore '+entry.item.title,{restore:entry.item.id});
+}
+function transformWork(source,op){
+  const goal=source.body;
+  if(op.restore){
+    const archived=goal.archivedWork;
+    const index=archived.findIndex(e=>e.item.id===op.restore);
+    if(index<0)throw Error('Archived record not found');
+    const [entry]=archived.splice(index,1);
+    const parent=entry.parent?findEditableWork(goal,entry.parent):goal;
+    if(!parent)throw Error('Restore the parent first.');
+    const ids=new Set();
+    visitWork(goal,item=>ids.add(item.id));
+    const check=item=>{if(ids.has(item.id))throw Error('This item ID is already in use');};
+    check(entry.item);
+    visitWork({[entry.kind+'s']:[entry.item]},check);
+    (parent[entry.key]??=[]).splice(entry.index,0,entry.item);
+  }
+  if(!op.remove&&!op.duplicate)return;
+  let item=goal,container;
+  if(activeWork){
+    item=findEditableWork(goal,{kind:activeWork.kind,id:activeWork.record.id});
+    visitWork(goal,(child,p,key,kind)=>{
+      if(child!==item)return;
+      container=p[key];
+      if(op.remove){
+        const index=container.indexOf(child);
+        (goal.archivedWork??=[]).push({item,kind,key,index,parent:p===goal?null:{id:p.id,kind:key==='tasks'?'milestone':'task'}});
+        container.splice(index,1);
+      }
+    });
+    if(!container)throw Error('Work item unavailable');
+  }
+  if(op.duplicate){
+    const copy=structuredClone(item);
+    const reset=node=>{node.id=crypto.randomUUID();node.status='planned';delete node.completedDate;delete node.archivedWork;};
+    reset(copy);copy.title+=' (copy)';
+    visitWork(container?{[activeWork.kind+'s']:[copy]}:copy,child=>{if(child!==copy)reset(child);});
+    if(container)container.push(copy);
+    else return {body:copy,document_id:copy.id,collection:'goals',revision:0,archived:false};
+  }
+}
+
 function editTile(event){
   const tile=event.target.closest('#detail-content [data-goal-edit], #detail-content .work-title');
   if(!tile)return;
@@ -1053,6 +1275,7 @@ function findEditableWork(body,work){
 function syncFields(){
   const record=activeWork?.record??active.body;
   renderTaskAssignees();
+  optionsFor(record);workActions(record);
   for(const key of ['title','summary','status','startDate','targetDate','periodLabel'])field(key).value=record[key]||'';
   field('startDate').closest('label').hidden=active.collection!=='goals';
   field('periodLabel').closest('label').hidden=Boolean(activeWork)||active.collection!=='goals';
@@ -1104,7 +1327,10 @@ renderRoute();
 $('#logout').onclick=()=>{logout();signedIn=false;renderRoute();};$('#refresh').onclick=()=>load().catch(e=>status(e.message));$('#workspace').onchange=()=>{closeField();clearJournal();workspace=$('#workspace').value;restoreCompletedPreference();rows=[];if(roadmap)roadmap.src='/roadmap.html';render();load().catch(e=>status(e.message));};for(const id of ['collection','search','archived'])$('#'+id).oninput=render;
 $('#new').onclick=()=>{const id=crypto.randomUUID();open({document_id:id,collection:$('#collection').value,revision:0,body:{id,title:'',summary:'',status:'planned'}});};
 $('#cancel').onclick=()=>dialog.close();$('#apply-json').onclick=()=>{try{const body=JSON.parse(field('json').value);if(!body||Array.isArray(body)||body.id!==active.document_id)throw Error('Document ID must not change');active.body=body;syncFields();$('#edit-error').textContent='';}catch(e){$('#edit-error').textContent=e.message;}};
-async function save(archive){
+async function save(archive,op={}){
+  if(editorWorkspace!==workspace||!active||edit.dataset.busy)return;
+  edit.dataset.busy="1";
+  const current=workspace;
   const buttons=[...edit.querySelectorAll('button')];
   buttons.forEach(button=>button.disabled=true);
   try{
@@ -1117,13 +1343,27 @@ async function save(archive){
       if(original.periodLabel&&!updated.periodLabel)throw Error('Period is required');
     }
     if((updated.startDate!==original.startDate||updated.targetDate!==original.targetDate)&&updated.startDate&&updated.targetDate&&updated.startDate>updated.targetDate)throw Error('Target date must be on or after the start date');
-    if(activeWork)Object.assign(original,updated);
-    await api.save(workspace,{...active,body:activeWork?active.body:updated,archived:archive});
+    if(updated.status!==(original.status??'')&&active.collection==='goals')updated.completedDate=updated.status==='completed'?todayLocal():null;
+    const source=structuredClone(active);
+    source.archived=archive;
+    const item=activeWork?findEditableWork(source.body,{kind:activeWork.kind,id:original.id}):source.body;
+    Object.assign(item,updated);
+    const target=applyOptions(item,source);
+    if(target&&Object.keys(op).length)throw Error('Save the move before doing another action.');
+    const copy=transformWork(source,op);
+    if(target)await api.saveMove(current,[source,target]);
+    else await api.save(current,source);
     dialog.close();
-    await load();
+    if(current!==workspace)return;
+    try{
+      await load({background:true});
+      if(copy)open(copy);
+      if(op.create)newWork(rows.find(r=>r.collection==='goals'&&r.document_id===source.document_id),op.create,op.parent);
+    }catch(error){status('Saved. Refresh TimeLine. '+error.message);}
   }catch(error){$('#edit-error').textContent=error.message;status(error.message);}
-  finally{buttons.forEach(button=>button.disabled=false);}
+  finally{delete edit.dataset.busy;buttons.forEach(button=>button.disabled=false);}
 }
+dialog.addEventListener("cancel",e=>{if(edit.dataset.busy)e.preventDefault();});
 edit.onsubmit=e=>{e.preventDefault();save(active.archived??false);};$('#archive').onclick=()=>save(!active.archived);
 if(api&&!recoveryToken){
   const button=login.querySelector('button[type=submit]');button.disabled=true;
@@ -1132,4 +1372,5 @@ if(api&&!recoveryToken){
   finally{button.disabled=false;}
 }
 if(api&&accountsEnabled){try{remoteCatalog=await api.getCatalog();if(!plans.hidden)renderPlans();if(!home.hidden)renderHome();}catch{status('The Orbit catalog is temporarily unavailable.');}}
+
 

@@ -8,11 +8,12 @@ const summary = {type:'string',maxLength:4000};
 const date = {type:['string','null'],format:'date'};
 const dates = {startDate:date,targetDate:date};
 const participantIds = {type:'array',items:id,maxItems:50,uniqueItems:true};
-const taskFields = {title,summary,...dates,assignedTo:participantIds,finalOwnerId:nullableId,priority:{type:'string',enum:['low','medium','high','critical']}};
+const metadata = {notes:{type:"string",maxLength:32000},tags:{type:"array",items:title,maxItems:50,uniqueItems:true},priority:{type:"string",enum:["low","medium","high","critical"]}};
+const taskFields = {...metadata,title,summary,...dates,assignedTo:participantIds,finalOwnerId:nullableId,priority:{type:'string',enum:['low','medium','high','critical']}};
 const contentFields = {title,summary,...dates};
 const peopleFields = {ownerIds:participantIds,participantIds};
-const goalFields = {...contentFields,...peopleFields};
-const goalEditFields = {...goalFields,periodLabel:{type:'string',minLength:1,maxLength:80}};
+const goalFields = {...metadata,...contentFields,...peopleFields};
+const goalEditFields = {domain:id,bases:participantIds,category:summary,...goalFields,periodLabel:{type:'string',minLength:1,maxLength:80}};
 const placement = {milestoneId:nullableId,parentTaskId:nullableId,position};
 const goal = {goal:id,revision};
 const task = {...goal,taskId:id};
@@ -61,7 +62,7 @@ export function validEditInput(schema,args){
     const rule=schema.properties[key];
     if(!rule)return false;
     if(value===null)return Array.isArray(rule.type)&&rule.type.includes('null');
-    if(rule.type==='array')return Array.isArray(value)&&value.length<=rule.maxItems&&new Set(value).size===value.length&&value.every(item=>typeof item==='string'&&new RegExp(rule.items.pattern).test(item));
+    if(rule.type==='array')return Array.isArray(value)&&value.length<=rule.maxItems&&new Set(value).size===value.length&&value.every(item=>typeof item==='string'&&validEditInput({required:[],properties:{item:rule.items}},{item}));
     if(rule.type==='integer')return Number.isSafeInteger(value)&&value>=rule.minimum&&value<=rule.maximum;
     if(typeof value!=='string'||value.trim().length<(rule.minLength??0)||value.length>(rule.maxLength??Infinity))return false;
     if(rule.pattern&&!new RegExp(rule.pattern).test(value))return false;
@@ -123,7 +124,7 @@ function insert(items,item,position=items.length){
   items.splice(position,0,item);
 }
 
-function editGoals(name,args,source,target){
+export function editGoals(name,args,source,target){
   const record=source.body;
   if(name==='edit_timeline_goal')return updateFields(record,args,goalEditFields);
   if(name==='add_timeline_milestone'||name==='edit_timeline_milestone'){
@@ -213,9 +214,12 @@ export async function editTimeline(request,name,args){
     }else if(domains)editDomains(name,args,source);
     else{
       const ids=[...(args.assignedTo??[]),...(args.ownerIds??[]),...(args.participantIds??[]),...(args.finalOwnerId?[args.finalOwnerId]:[])];
-      if(ids.length){
+      if(ids.length||args.domain||args.bases){
         const roster=await request('read_participants',['config'],null);
         if(roster.error)return roster;
+        const config=roster.documents[0]?.body??{};
+        if(args.domain&&!config.domains?.some(d=>d.id===args.domain))fail("invalid_input");
+        if(args.bases?.some(id=>!config.bases?.some(b=>b.id===id)))fail("invalid_input");
         const users=roster.documents[0]?.body.users??[];
         if(ids.some(id=>!users.some(user=>user.id===id)))fail('participant_not_found');
       }
@@ -232,3 +236,4 @@ export async function editTimeline(request,name,args){
   return {id:args.taskId,status:args.status,revision:saved.documents[0].revision,
     completedDate:findTask(source.body,args.taskId).item.completedDate??null};
 }
+
