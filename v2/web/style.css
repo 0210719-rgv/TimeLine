@@ -96,3 +96,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 #editor .record-options button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
 #editor .record-options button:is(:hover,:focus-visible){background:#2454a0}
 #editor .toolbar{flex-wrap:wrap}
+
+
+.plan-intro,#plan-tools,.plan-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.plan-intro{margin-bottom:24px}
+#orbit-plans .plan-intro p,#plan-list p{color:#bac6db;line-height:1.55;margin:10px 0 0}
+#plan-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+#plan-list .app-card{display:flex;flex-direction:column;justify-content:space-between;grid-column:auto;padding:24px;gap:24px}
+#plan-list .app-card[data-app=all-apps]{grid-column:1/-1;flex-direction:row;align-items:center;background:radial-gradient(ellipse at 92% 140%,#264678,transparent 58%),linear-gradient(115deg,#342952,#171d35);border-color:#655995}
+#plan-list .chosen{outline:2px solid #90bcff;outline-offset:2px}
+#plan-list .plan-foot{color:var(--accent);font-size:15px;flex-shrink:0}
+#orbit-plans .orbit-button{min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;cursor:pointer;border:1px solid #526891;background:#223457;color:white;border-radius:12px;text-decoration:none}
+#plan-list button.orbit-button{background:#2859ca;border-color:#5289ff}
+#orbit-plans .orbit-button:is(:focus-visible,:hover){outline:2px solid #94baff;outline-offset:2px;filter:brightness(1.18)}
+#plan-notice:empty,#plan-terms:empty{display:none}
+#plan-notice{padding:14px;background:#223457;border-radius:12px}
+#plan-terms{font-size:14px;line-height:1.6}
+@media(max-width:900px){#plan-list{grid-template-columns:1fr}#plan-list .app-card{flex-direction:row;align-items:center}#plan-list .plan-foot{flex-direction:column;align-items:end}}
+@media(max-width:610px){#plan-list .app-card,#plan-list .app-card[data-app=all-apps]{flex-direction:column;align-items:stretch;padding:18px}#plan-list .plan-foot{flex-direction:row;align-items:center}}

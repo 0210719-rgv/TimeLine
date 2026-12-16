@@ -601,11 +601,73 @@ contextSearch.oninput=renderContext;
 
 
 const catalog=[{id:'timeline',name:'TimeLine',description:'Plan projects, milestones and goals.'},{id:'longevity',name:'Longevity Research',description:'Research, journal and track your progress.'},{id:'field',name:'Field',description:'Organize ideas on an infinite canvas.'}];
-function renderPlans(){
-  const selected=new URLSearchParams(location.search).get('app');
-  const offers=remoteCatalog?remoteCatalog.plans.map(plan=>({id:plan.id,name:plan.name,description:remoteCatalog.planApps.filter(item=>item.plan_id===plan.id).map(item=>remoteCatalog.apps.find(app=>app.id===item.app_id)?.name).filter(Boolean).join(', ')})):[...catalog,{id:'all-apps',name:'All apps',description:'TimeLine, Longevity Research and Field.'}];
-  const grid=$('#plan-list');grid.replaceChildren();
-  for(const offer of offers){const card=text('article','');card.className='app-card';card.dataset.app=offer.id;const heading=text('div','');heading.className='app-card-header';const icon=text('span',({'timeline':'↗','longevity':'♡','field':'✳','all-apps':'◎'})[offer.id]);icon.className='app-icon';icon.setAttribute('aria-hidden','true');heading.append(icon,text('h2',offer.name));const included=remoteCatalog?.planApps.filter(item=>item.plan_id===offer.id).map(item=>item.app_id)||[];const already=signedIn&&included.length>0&&included.every(appAccess);const state=text('p',already?'Apps already accessible':offer.id===selected?'Selected plan · Checkout coming soon':'Checkout coming soon');state.className='app-state';card.append(heading,text('p',offer.description),state);if(signedIn){const link=text('a','My account');link.href='/account';link.dataset.route='';card.append(link);}grid.append(card);}
+let planView=0;
+async function renderPlans(){
+  const view=++planView;
+  const query=new URLSearchParams(location.search);
+  const grid=$('#plan-list'),notice=$('#plan-notice'),tools=$('#plan-tools');
+  const returned=query.get('payment')==='returned';
+  tools.replaceChildren();
+  notice.textContent=returned?'Back from checkout. Check your account for confirmed access.':
+    query.get('payment')==='cancelled'?'Checkout cancelled. You can resume your selection below.':'';
+  function link(label,path){
+    const a=text('a',label);a.href=path;a.dataset.route='';a.className='orbit-button';return a;
+  }
+  if(signedIn)tools.append(link('My account','/account'));
+  function action(label,fn){
+    const b=text('button',label);b.type='button';b.className='orbit-button';b.onclick=async()=>{
+      if(!signedIn){signingIn=true;renderRoute();return;}
+      b.disabled=true;
+      try{
+        const result=await fn();
+        if(view!==planView||plans.hidden||!signedIn)return;
+        if(!/^https:\/\/(checkout|billing)\.stripe\.com\//.test(result.url))throw Error();
+        location.assign(result.url);
+      }catch(err){
+        b.disabled=false;
+        notice.textContent=err.message==='conflict'?'Check your existing access or resume your previous checkout. A different plan may take 35 minutes to become available.':'Unable to open billing. Please check your account before retrying.';
+        notice.scrollIntoView({block:'nearest'});
+      }
+    };return b;
+  }
+  const bundle={id:'all-apps',name:'All apps',description:'TimeLine, Longevity Research and Field in one subscription.'};
+  const items=[bundle,...catalog];
+  function draw(data){
+    grid.replaceChildren();
+    for(const item of items){
+      const id=item.id,all=id==='all-apps';
+      const card=text('article','');card.className='app-card';card.dataset.app=id;
+      if(query.get('app')===id)card.classList.add('chosen');
+      const heading=text('div','');heading.className='app-card-header';
+      const icon=text('span',({timeline:'↗',longevity:'♡',field:'✳','all-apps':'◎'})[id]);
+      icon.className='app-icon';icon.setAttribute('aria-hidden','true');
+      heading.append(icon,text('h2',remoteCatalog?.plans.find(p=>p.id===id)?.name||item.name));
+      const info=text('div','');info.append(heading,text('p',item.description));
+      const foot=text('div','');foot.className='plan-foot';
+      const covered=signedIn&&(all?catalog.every(a=>appAccess(a.id)):appAccess(id));
+      const price=data?.plans?.[id];
+      if(covered){
+        foot.append(text('strong','✓ Included'),link(all?'View my apps':'Open '+item.name,all?'/account':'/'+id));
+      }else if(price){
+        const amount=new Intl.NumberFormat('en-IE',{style:'currency',currency:'EUR'}).format(price.amount/100);
+        foot.append(text('strong',amount+' / '+price.interval),
+          action(!signedIn?'Sign in to subscribe':data.live?'Continue to checkout':'Test checkout',()=>api.billing('checkout',{plan:id,price:price.price})));
+      }else foot.append(text('small',!data?'Checking availability…':data.error?'Pricing unavailable':'Coming soon'));
+      card.append(info,foot);grid.append(card);
+    }
+  }
+  draw(null);
+  try{
+    const r=await fetch('/billing/prices',{cache:'no-store'});
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    if(view!==planView||plans.hidden)return;
+    draw(data);
+    if(!Object.keys(data.plans).length)return;
+    $('#plan-terms').textContent=data.live?'Subscriptions renew automatically until cancelled. Review the total in Stripe Checkout. Apple Pay appears on eligible devices.':'Test mode · No real charges or paid access.';
+    if(signedIn&&(await api.billing('status')).customer&&view===planView&&!plans.hidden)
+      tools.append(action('Manage billing',()=>api.billing('portal')));
+  }catch{if(view===planView)draw({error:true});}
 }
 let signedIn=false, signingIn=false;
 function navigate(path){
@@ -1376,3 +1438,4 @@ if(api&&!recoveryToken){
   finally{button.disabled=false;}
 }
 if(api&&accountsEnabled){try{remoteCatalog=await api.getCatalog();if(!plans.hidden)renderPlans();if(!home.hidden)renderHome();}catch{status('The Orbit catalog is temporarily unavailable.');}}
+

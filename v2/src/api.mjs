@@ -55,6 +55,16 @@ export function createApi({url,key,transport=fetch,storage=null}) {
     return result;
   }
   return {
+    async billing(action,body={}){
+      if(!['checkout','portal','status'].includes(action))throw Error('Invalid billing action');
+      const version=generation;
+      if(!token||Date.now()+30000>=expiresAt)await refresh();
+      if(version!==generation)throw Error('Session changed');
+      const r=await transport('/billing/'+action,{method:'POST',redirect:'error',cache:'no-store',
+        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      if(!r.ok||version!==generation)throw Error(r.status===409?'conflict':'Billing unavailable');
+      return r.json();
+    },
     async assistantConsent(body){
       const version=generation;
       if(!token||Date.now()+30000>=expiresAt)await refresh();
@@ -116,3 +126,4 @@ export function createApi({url,key,transport=fetch,storage=null}) {
     save(workspace,row){return request('/rest/v1/rpc/save_timeline_document',{method:'POST',body:{w:workspace,c:row.collection,d:row.document_id,payload:row.body,expected_revision:row.revision??0,archive_document:row.archived??false}});}
   };
 }
+

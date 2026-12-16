@@ -120,7 +120,8 @@ parent.postMessage({type:'timeline-ready'},location.origin);
       button.style.cssText='width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere';
       if(li.firstElementChild)li.firstElementChild.replaceWith(button);else li.replaceChildren(button);
     });
-    const add=sectionAction(section,section==='bases'?'Edit':'+ Add');
+    const add=sectionAction(section,section==='bases'?'Edit' :'+');
+    if(section!=='bases'){add.title='Add '+section;add.setAttribute('aria-label',add.title);add.style.cssText='min-width:44px;min-height:44px;padding:0;font-size:22px;vertical-align:middle';}
     add.style.marginLeft='12px';heading.append(add);
   }
   const statusButton=document.createElement('button');
@@ -241,5 +242,6 @@ const nameEl=document.createElement('span'); nameEl.className='domain-name'; nam
   }
   await writeFile(resolve(output,name),source);
 }
+
 
 
