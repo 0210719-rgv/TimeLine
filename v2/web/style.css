@@ -101,9 +101,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .plan-intro,#plan-tools,.plan-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .plan-intro{margin-bottom:24px}
 #orbit-plans .plan-intro p,#plan-list p{color:#bac6db;line-height:1.55;margin:10px 0 0}
-#orbit-plans #plan-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-#plan-list .app-card{display:flex;flex-direction:column;justify-content:space-between;grid-column:auto;padding:24px;gap:24px}
-#plan-list .app-card[data-app=all-apps]{grid-column:1/-1;flex-direction:row;align-items:center;background:radial-gradient(ellipse at 92% 140%,#264678,transparent 58%),linear-gradient(115deg,#342952,#171d35);border-color:#655995}
 #plan-list .chosen{outline:2px solid #90bcff;outline-offset:2px}
 #plan-list .plan-foot{color:var(--accent);font-size:15px;flex-shrink:0}
 #orbit-plans .orbit-button{min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;cursor:pointer;border:1px solid #526891;background:#223457;color:white;border-radius:12px;text-decoration:none}
@@ -115,17 +112,26 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 #plan-list .app-card>div{min-width:0}
 #plan-list .app-card-header{flex-wrap:wrap}
 #plan-list .app-card-header h2{flex:1 1 10rem;overflow-wrap:normal;word-break:normal}
-#plan-list .plan-foot{max-width:100%;flex-shrink:1}
-#plan-list .orbit-button{max-width:100%;white-space:normal;text-align:center;overflow-wrap:anywhere;align-self:center;margin:0}
-#plan-list .app-card[data-app=all-apps] .plan-foot{flex-direction:column;align-items:center}
-@media(max-width:1000px){
-  #orbit-plans #plan-list{grid-template-columns:minmax(0,1fr)}
-  #plan-list .app-card{flex-direction:row;align-items:center}
-  #plan-list .app-card>div:first-child{flex:1 1 0}
-  #plan-list .plan-foot{flex:0 1 42%;flex-direction:column;align-items:center}
-}
-@media(max-width:610px){
-  #plan-list .app-card,#plan-list .app-card[data-app=all-apps]{flex-direction:column;align-items:stretch;padding:18px;gap:16px}
-  #plan-list .app-card>div:first-child,#plan-list .plan-foot{flex:auto}
-  #plan-list .orbit-button{width:100%}
-}
+#orbit-plans #plan-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+#plan-list .app-card{grid-column:auto;display:flex;flex-direction:column;align-items:stretch;padding:22px;gap:14px;min-width:0;background:linear-gradient(165deg,var(--tint),#131a29 38%)}
+#plan-list .app-card[data-app=all-apps]{border-color:#9b88ee;background:linear-gradient(150deg,#382859,#1b2241 55%,#161d32)}
+#plan-list small{font-size:13px;font-weight:600;color:var(--accent)}
+#plan-list .app-card-header{min-height:54px;gap:10px}
+#plan-list .app-icon{height:40px;width:40px;flex-basis:40px}
+#plan-list .app-card-header h2{flex:1 1 8rem}
+#plan-list .plan-price{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;color:#bcc7df;font-size:14px}
+#plan-list .plan-price strong{color:#fff;font-size:36px;letter-spacing:-.05em;line-height:1.15}
+#plan-list p{margin:0;min-height:4.65em;font-size:15px}
+#plan-list .plan-action{box-sizing:border-box;width:100%;margin:0;text-align:center;white-space:normal;overflow-wrap:anywhere;line-height:1.35;font-size:14px;min-height:48px}
+#plan-list span.plan-action{display:grid;place-items:center;background:#ffffff0d;color:#c5cde2;border-radius:12px}
+#plan-list [data-app=all-apps] .orbit-button{background:#d7ccff;color:#191331;border-color:transparent;font-weight:650}
+#plan-list ul{margin:4px 0 0;padding:16px 0 0;list-style:none;border-top:1px solid #ffffff24;display:grid;gap:12px}
+#plan-list li{display:flex;gap:9px;font-size:14px;line-height:1.5;color:#dae2f3}
+#plan-list li::before{content:'✓';color:var(--accent)}
+.plan-help{max-width:780px;margin:44px auto}
+.plan-help h3{font-size:24px}
+.plan-help details{border-bottom:1px solid #ffffff26;padding:16px 0}
+.plan-help summary{cursor:pointer;font-weight:600;line-height:1.5}
+.plan-help p{line-height:1.6;color:#c3cee2}
+@media(max-width:1150px){#orbit-plans #plan-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:639px){#orbit-plans #plan-list{grid-template-columns:minmax(0,1fr)}#plan-list p{min-height:0}#orbit-plans{padding:24px 16px}}

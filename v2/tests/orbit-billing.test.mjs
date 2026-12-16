@@ -9,7 +9,7 @@ const env={ORBIT_BILLING_ORIGIN:origin,STRIPE_MODE:'live',STRIPE_SECRET_KEY:'sk_
 const call=(action,body,send,headers={},config=env)=>billing(new Request(origin+'/billing/'+action,
   body?{method:'POST',headers:{origin,authorization:'Bearer user',...headers},body}:{}),config,action,send);
 const account={user_id:'buyer',customer:'cus_1',version:2};
-const price={id:'price_a',active:true,livemode:true,billing_scheme:'per_unit',currency:'eur',unit_amount:500,
+const price={id:'price_a',active:true,livemode:true,billing_scheme:'per_unit',currency:'eur',unit_amount:700,
   recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};
 const checkout=JSON.stringify({plan:'timeline',price:'price_a',user_id:'attacker',amount:1});
 function mock(calls,held=true){
@@ -56,7 +56,7 @@ test('only signed notifications with verified live paid periods extend access',a
    if(url.includes('orbit_billing?'))return Response.json([account]);
    if(url.includes('/subscriptions/sub_1'))return Response.json({customer:'cus_1',metadata:{orbit_user:'buyer'},
     livemode:true,status,current_period_start:now,current_period_end:end,items:{data:[{price,quantity:1}]},
-    latest_invoice:{status:'paid',amount_paid:500,lines:{data:[{price,period:{end}}]}}});
+    latest_invoice:{status:'paid',amount_paid:700,lines:{data:[{price,period:{end}}]}}});
    if(url.includes('orbit_sync_subscription'))writes.push(JSON.parse(opt.body));
    return new Response(null,{status:204});
  };
@@ -66,4 +66,31 @@ test('only signed notifications with verified live paid periods extend access',a
  assert.equal(writes[0].offer,'timeline');
  status='past_due';await call('webhook',raw,send,signature(now));assert.equal(writes.length,1);
  status='canceled';await call('webhook',raw,send,signature(now));assert.equal(writes[1].offer,null);
+});
+
+const full={...env,ORBIT_STRIPE_PRICES:JSON.stringify({timeline:'price_a',field:'price_b',longevity:'price_c','all-apps':'price_d'})};
+function catalogMock(existing,bundle=1400){
+ const base=mock([]);
+ return async(url,opt)=>{
+   if(url.includes('/prices/')){
+     const id=url.split('/').pop();
+     return Response.json({...price,id,unit_amount:id==='price_d'?bundle:700});
+   }
+   if(url.includes('/subscriptions?'))return Response.json({data:existing.map(id=>({status:'active',items:{data:[{price:{id}}]}}))});
+   return base(url,opt);
+ };
+}
+test('distinct apps can coexist but bundle overlap and duplicate purchases are blocked',async()=>{
+ const buy=(plan,price,existing)=>call('checkout',JSON.stringify({plan,price}),catalogMock(existing),{},full);
+ assert.equal((await buy('timeline','price_a',['price_b'])).status,200);
+ assert.equal((await buy('timeline','price_a',['price_a'])).status,409);
+ assert.equal((await buy('timeline','price_a',['price_d'])).status,409);
+ assert.equal((await buy('all-apps','price_d',['price_c'])).status,409);
+ assert.equal((await buy('all-apps','price_d',[])).status,200);
+});
+test('checkout rejects a mispriced bundle and publishes the agreed savings',async()=>{
+ const r=await call('prices',null,catalogMock([]),{},full);
+ const {plans}=await r.json();
+ assert.equal(plans.timeline.amount+plans.field.amount+plans.longevity.amount-plans['all-apps'].amount,700);
+ assert.equal((await call('checkout',JSON.stringify({plan:'all-apps',price:'price_d'}),catalogMock([],2100),{},full)).status,503);
 });

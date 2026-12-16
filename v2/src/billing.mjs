@@ -42,12 +42,22 @@ export async function billing(req,e,action,send=fetch){
     const p=await stripe('prices/'+prices[plan]);
     if(!p.active||p.livemode!==live||p.billing_scheme!=='per_unit'||p.transform_quantity||
        p.recurring?.usage_type!=='licensed'||p.recurring.interval_count!==1||
-       !['month','year'].includes(p.recurring.interval)||p.currency!=='eur'||
-       !Number.isSafeInteger(p.unit_amount)||p.unit_amount<=0)throw Error('Unsupported price');
+       p.currency!=='eur'||
+       p.recurring.interval!=='month'||p.unit_amount!==(plan==='all-apps'?1400:700))throw Error('Unsupported price');
     return {amount:p.unit_amount,interval:p.recurring.interval,price:p.id};
   }
-  if(action==='prices'&&req.method==='GET'){
+  async function catalog(){
     const plans=Object.fromEntries(await Promise.all(offers.map(async k=>[k,await quote(k)])));
+    const bundle=plans['all-apps'];
+    if(bundle){
+      const singles=ids.slice(0,3).map(k=>plans[k]);
+      if(singles.some(p=>p?.interval!==bundle.interval)||
+         bundle.amount>=singles.reduce((n,p)=>n+p.amount,0))throw Error('Invalid bundle');
+    }
+    return plans;
+  }
+  if(action==='prices'&&req.method==='GET'){
+    const plans=await catalog();
     return reply({plans,live});
   }
   if(req.method!=='POST')return reply({},405);
@@ -56,6 +66,12 @@ export async function billing(req,e,action,send=fetch){
     if(!await validSignature(req.headers.get('stripe-signature'),raw,e.STRIPE_WEBHOOK_SECRET,now))return reply({},400);
     const event=JSON.parse(raw),obj=event.data.object;
     if(event.livemode!==live)return reply({},400);
+    if(event.type==='checkout.session.completed'){
+      const until=Number(obj.metadata?.orbit_lock);
+      if(Number.isSafeInteger(until)&&until>now&&/^cus_\w+$/.test(obj.customer)&&obj.mode==='subscription'&&obj.payment_status==='paid')
+        await db('orbit_billing?customer=eq.'+obj.customer+'&live=eq.'+live+'&reserved_until=eq.'+iso(until),'PATCH',{reserved_until:iso(now-1)});
+      return reply({});
+    }
     const sub=event.type.startsWith('customer.subscription.')?obj.id:
       event.type.startsWith('invoice.')?(obj.subscription||obj.parent?.subscription_details?.subscription):null;
     if(!/^sub_\w+$/.test(sub)||!/^cus_\w+$/.test(obj.customer))return reply({});
@@ -88,35 +104,47 @@ export async function billing(req,e,action,send=fetch){
   if(action==='checkout'&&(!offers.includes(plan)||prices[plan]!==price))return reply({},409);
   const filter='orbit_billing?user_id=eq.'+encodeURIComponent(user.id)+'&live=eq.'+live;
   let [account]=await db(filter);
-  if(action==='status')return reply({customer:!!account});
+  if(action==='status'){
+    if(!account)return reply({customer:false});
+    const rows=await db('orbit_access_grants?user_id=eq.'+user.id+'&source=eq.subscription&revoked_at=is.null');
+    return reply({customer:true,individual:rows.some(g=>g.plan_id!=='all-apps'&&(!g.ends_at||Date.parse(g.ends_at)>Date.now()))});
+  }
   const back=origin+'/plans';
   if(action==='portal'){
     if(!account)return reply({},404);
     const portal=await stripe('billing_portal/sessions',{customer:account.customer,return_url:back});
     return reply({url:portal.url});
   }
-  await quote(plan);
+  if(plan==='all-apps')await catalog();else await quote(plan);
   const grants=await db('orbit_access_grants?user_id=eq.'+user.id+'&revoked_at=is.null');
   if(grants.some(g=>Date.parse(g.starts_at)<=Date.now()&&(!g.ends_at||Date.parse(g.ends_at)>Date.now())&&
-    (g.plan_id===plan||g.plan_id==='all-apps'||plan==='all-apps')))return reply({},409);
+    (g.plan_id===plan||g.plan_id==='all-apps'||(plan==='all-apps'&&g.source==='subscription'))))return reply({},409);
   if(!account){
     const c=await stripe('customers',{email:user.email,'metadata[orbit_user]':user.id},'orbit-'+user.id);
     [account]=await db('orbit_billing','POST',{user_id:user.id,live,customer:c.id});
   }
   const customer=account.customer;
-  const subs=await stripe('subscriptions?customer='+customer+'&status=all&limit=100');
-  if(subs.has_more||subs.data.some(s=>!['canceled','incomplete_expired'].includes(s.status)))return reply({},409);
+  // Compare-and-swap before checking Stripe. Only one request may create a session.
   const held=await db(filter+'&reserved_until=lt.'+iso(now),'PATCH',{reserved_until:iso(now+2100)});
   if(!held.length){
     const sessions=await stripe('checkout/sessions?customer='+customer+'&status=open');
     const same=sessions.data.find(x=>x.metadata?.orbit_price===price&&x.client_reference_id===user.id);
     return same?reply({url:same.url}):reply({},409);
   }
+  const release=()=>db(filter+'&reserved_until=eq.'+iso(now+2100),'PATCH',{reserved_until:iso(now-1)});
+  const subs=await stripe('subscriptions?customer='+customer+'&status=all&limit=100');
+  const conflict=subs.has_more||subs.data.some(s=>{
+    if(['canceled','incomplete_expired'].includes(s.status))return false;
+    const existing=offers.find(k=>prices[k]===s.items?.data?.[0]?.price?.id);
+    return !existing||s.items.data.length!==1||existing===plan||existing==='all-apps'||plan==='all-apps';
+  });
+  if(conflict){await release();return reply({},409);}
   const session=await stripe('checkout/sessions',{customer,mode:'subscription',
     client_reference_id:user.id,'subscription_data[metadata][orbit_user]':user.id,
-    'metadata[orbit_price]':price,'line_items[0][price]':price,'line_items[0][quantity]':'1',
+    'metadata[orbit_price]':price,'metadata[orbit_lock]':now+2100,'line_items[0][price]':price,'line_items[0][quantity]':'1',
     'payment_method_types[0]':'card',expires_at:now+2000,
     success_url:back+'?payment=returned',cancel_url:back+'?payment=cancelled'});
   return reply({url:session.url});
  }catch{return reply({},503);}
 }
+
