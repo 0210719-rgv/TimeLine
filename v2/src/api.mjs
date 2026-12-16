@@ -73,6 +73,7 @@ export function createApi({url,key,transport=fetch,storage=null}) {
       if(!response.ok)throw Error(response.status===503?'Assistant OAuth is awaiting server configuration.':'Orbit could not authorize this connection.');
       return response.json();
     },
+    knowledge(w,op,args={}){return request('/rest/v1/rpc/orbit_context',{method:'POST',body:{w,op,args}});},
     assistantConnections(){return request('/rest/v1/orbit_assistant_connections?select=id,workspace_id,client_id,can_add_task,can_update_task_status,can_update_goal_status,can_edit_timeline,can_create_goals,can_manage_domains,created_at&revoked_at=is.null&order=created_at.desc');},
     revokeAssistant(connection){return request('/rest/v1/rpc/revoke_orbit_assistant_connection',{method:'POST',body:{connection}});},
     async github(body){

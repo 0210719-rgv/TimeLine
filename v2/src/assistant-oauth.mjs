@@ -127,3 +127,7 @@ export async function editDocuments(env,token,workspace,operation,ids,writes) {
    token_hash_input:await hash(token),requested_workspace:workspace??null,operation,ids,writes
  });
 }
+
+export async function invokeContext(env,token,op,args){
+ return broker(env,'orbit_context',{w:null,op,args,token_hash_input:await hash(token)});
+}

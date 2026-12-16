@@ -577,6 +577,10 @@ const contextKind=document.createElement('select');contextKind.setAttribute('ari
 for(const [id,label] of [['all','All context'],['goals','Goals'],['task','Tasks'],['milestone','Milestones'],['ideas','Ideas'],['resources','Resources'],['decisions','Decisions'],['reviews','Reviews']]){const option=text('option',label);option.value=id;contextKind.append(option);}
 const contextRefresh=text('button','Refresh context');contextRefresh.type='button';
 contextSearch.after(contextKind,contextRefresh);
+const projection=text('details','');
+projection.append(text('summary','TimeLine references'),contextIntro,contextSearch,contextKind,contextRefresh,contextStatus,contextResults);
+contextPanel.append(projection);
+let knowledgeRoot;
 let contextRemote=null,contextVersion=0;
 function renderContext(){
   contextResults.replaceChildren();
@@ -735,7 +739,10 @@ function renderRoute(){
   const showLogin=!signedIn&&!recovering&&(Boolean(selectedApp)||accountRoute||contextRoute||integrationsRoute||signingIn||registering);
   home.hidden=recovering||showLogin||Boolean(selectedApp)||planRoute||accountRoute||contextRoute||integrationsRoute;
   integrationsPanel.hidden=!(integrationsRoute&&signedIn&&!recovering);if(!integrationsPanel.hidden)renderIntegrations();
-  contextPanel.hidden=!(contextRoute&&signedIn&&!recovering);if(!contextPanel.hidden)renderContext();
+  contextPanel.hidden=!(contextRoute&&signedIn&&!recovering);if(!contextPanel.hidden){
+    renderContext();
+    if(!knowledgeRoot){knowledgeRoot=text('div','');knowledgeRoot.className='kb';contextTitle.after(knowledgeRoot);mountKnowledge(knowledgeRoot)}
+  }else{knowledgeRoot?.remove();knowledgeRoot=null}
   accountPanel.hidden=!(accountRoute&&signedIn&&!recovering);if(!accountPanel.hidden){renderAccount();if(!accountData&&!accountLoading)loadAccount();}
   plans.hidden=recovering||showLogin||!planRoute;
   appInfo.hidden=recovering||showLogin||!selectedApp||(timeline&&timelineAccess)||showField||showLongevity;
@@ -1461,3 +1468,108 @@ if(api&&!recoveryToken){
 if(api&&accountsEnabled){try{remoteCatalog=await api.getCatalog();if(!plans.hidden)renderPlans();if(!home.hidden)renderHome();}catch{status('The Orbit catalog is temporarily unavailable.');}}
 
 
+
+function mountKnowledge(root){
+ const make=(tag,label,attrs={})=>Object.assign(text(tag,label),attrs);
+ const row=(...children)=>{const div=make('div','',{className:'kb-row'});div.append(...children);return div};
+ const panel=make('div'),tools=make('div'),msg=make('p','','');
+ msg.setAttribute('role','status');
+ const picker=make('select'),spaces=make('select'),q=make('input','',{placeholder:'Search this space',type:'search'});
+ for(const option of $('#workspace').options)picker.append(option.cloneNode(true));
+ picker.value=workspace;
+ for(const [el,label] of [[picker,'Workspace'],[spaces,'Knowledge space'],[q,'Search this space']])el.setAttribute('aria-label',label);
+ let offset=0,trash=false,busy=false;
+ const run=async fn=>{
+   if(busy||!root.isConnected)return;
+   busy=true;root.inert=true;msg.textContent='Working…';
+   try{await fn();msg.textContent=''}
+   catch(e){msg.textContent=e.message==='conflict'?'Version changed or space name taken. Copy your draft before reloading.':'Could not complete this action. Check access and try again.'}
+   finally{root.inert=false;busy=false}
+ };
+ const btn=(label,fn)=>make('button',label,{type:'button',onclick:()=>run(fn)});
+ const call=async(op,args={})=>{
+   if(!root.isConnected)throw Error();
+   const data=await api.knowledge(picker.value,op,{space:spaces.value||null,...args});
+   if(data.error)throw Error(data.error);
+   return data;
+ };
+ const show=(...nodes)=>{panel.replaceChildren(...nodes);panel.scrollIntoView({block:'nearest'})};
+ const select=(options,value)=>{const el=make('select');for(const [v,label] of options)el.append(make('option',label,{value:v}));el.value=value;return el};
+ async function access(){
+   const {permissions}=await call('grants');
+   const links=(await api.assistantConnections()).filter(c=>c.workspace_id===picker.value);
+   show(text('h3','Assistant access'),text('p','Permissions apply to this space only. Connect through Orbit Integrations first. Only you can move entries to Trash.'),btn('Back',list));
+   if(!links.length)panel.append(text('p','No active connections for this workspace.'));
+   for(const c of links){
+     const level=select([['off','No access'],['read','Read'],['edit','Read and edit'],['request_delete','Edit and request deletion']],permissions[c.id]||'off');
+     level.setAttribute('aria-label','Access for '+c.client_id);
+     panel.append(row(text('strong',c.client_id+' · '+c.id.slice(-6)+' · '+new Date(c.created_at).toLocaleString()),level,btn('Apply',async()=>{await call('grant',{connection:c.id,permission:level.value});await access()})));
+   }
+ }
+ async function edit(id){
+   const item=id?await call('get',{id}):{};
+   const ref={id,revision:item.revision};
+   const title=make('input','',{placeholder:'Title',value:item.title||'',maxLength:200});
+   const body=make('textarea','',{placeholder:'What should the next person or assistant know?',value:item.body||'',rows:9,maxLength:16000});
+   const kind=select('note decision procedure handoff lesson reference question summary fact preference problem'.split(' ').map(k=>[k,k]),item.kind||'note');
+   const actions=row(),history=make('div');
+   show(text('h3',id?'Entry · v'+item.revision:'New entry'),actions,history);
+   for(const [name,field] of [['Title',title],['Type',kind],['Content',body]]){
+     const label=text('label',name);label.append(field);panel.insertBefore(label,actions);field.disabled=!!item.trashed;
+   }
+   if(!item.trashed)actions.append(btn('Save',async()=>{
+     if(!title.value.trim()||!body.value.trim()){title.required=body.required=true;(title.value.trim()?body:title).reportValidity();return}
+     await call(id?'update':'create',{...ref,title:title.value,kind:kind.value,body:body.value});q.value='';offset=0;await list()
+   }));
+   actions.append(btn('Cancel',list));
+   if(!id)return;
+   async function versions(start){
+     const data=await call('history',{id,offset:start});
+     history.replaceChildren();
+     for(const v of data.versions){
+       const d=make('details');d.append(text('summary','v'+v.revision+' · '+v.author+' · '+v.title),text('pre',v.body));history.append(d)
+     }
+     if(start)history.append(btn('Newer',()=>versions(start-10)));
+     if(data.versions.length===10)history.append(btn('Older',()=>versions(start+10)));
+   }
+   actions.append(btn('History',()=>versions(0)));
+   if(item.requested_at)panel.prepend(row(text('strong','Deletion requested'),btn('Dismiss',async()=>{await call('dismiss',ref);await list()})));
+   const action=item.trashed?'Restore':'Move to Trash';
+   actions.append(btn(action,async()=>{
+     if(!window.confirm(action+' — “'+item.title+'” (v'+item.revision+') in '+spaces.selectedOptions[0].textContent+'?'))return;
+     await call(item.trashed?'restore':'trash',{...ref,confirm:id});await list()
+   }))
+ }
+ async function list(){
+   const {entries}=await call('search',{query:q.value,offset,trash});
+   const search=()=>{offset=0;return list()};
+   q.onkeydown=e=>{if(e.key==='Enter')run(search)};
+   show(row(q,btn('Search',search),btn(trash?'Back to entries':'Trash',()=>{trash=!trash;q.value='';return search()})),
+     text('h3',trash?'Trash':'Entries'));
+   if(!trash)panel.append(row(btn('+ New entry',()=>edit()),btn('Assistant access',access)));
+   if(!entries.length)panel.append(text('p','No entries here yet.'));
+   for(const e of entries){
+     const b=btn('',()=>edit(e.id));b.className='kb-entry';
+     b.append(text('small',(e.requested_at?'Review deletion · ':'')+e.kind+' · '+e.author+' · v'+e.revision),text('strong',e.title),text('span',e.preview));panel.append(b)
+   }
+   if(offset)panel.append(btn('Previous',()=>{offset-=25;return list()}));
+   if(entries.length===25)panel.append(btn('Next',()=>{offset+=25;return list()}))
+ }
+ async function reset(){offset=0;trash=false;q.value='';show();if(spaces.value)await list()}
+ async function loadSpaces(id){
+   spaces.replaceChildren();show();
+   const data=await call('spaces');
+   for(const s of data.spaces)spaces.append(make('option',s.name,{value:s.id}));
+   if(id)spaces.value=id;
+   spaces.hidden=!data.spaces.length;
+   await reset();
+   if(!spaces.value)show(text('p','Create a private space to start collecting decisions, lessons and handoffs.'))
+ }
+ picker.onchange=()=>run(()=>loadSpaces());spaces.onchange=()=>run(reset);
+ tools.append(row(picker,spaces,btn('+ Space',async()=>{
+   const name=window.prompt('Name your private space')?.trim();
+   if(name)await loadSpaces((await call('new_space',{name})).id)
+ })));
+ root.append(text('p','Private knowledge spaces · Share selected spaces with assistants through Orbit MCP. Keep passwords and API keys out of entries.'),tools,msg,panel);
+ run(()=>loadSpaces());
+}

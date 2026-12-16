@@ -135,3 +135,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .plan-help p{line-height:1.6;color:#c3cee2}
 @media(max-width:1150px){#orbit-plans #plan-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:639px){#orbit-plans #plan-list{grid-template-columns:minmax(0,1fr)}#plan-list p{min-height:0}#orbit-plans{padding:24px 16px}}
+
+#orbit-context .kb {max-width:780px;margin:1rem auto 2rem;overflow-wrap:anywhere}
+.kb .kb-row {display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.9rem 0}
+#orbit-context .kb :is(input,textarea,select,button){box-sizing:border-box;min-width:0;max-width:100%;margin:0;min-height:44px;background:#172439;color:#eff6ff;border:1px solid #405474;border-radius:12px;padding:.7rem;font:inherit;white-space:normal}
+#orbit-context .kb :is(label,input,textarea,.kb-entry){display:block;width:100%;margin:.65rem 0}
+#orbit-context .kb .kb-entry{text-align:left;padding:1rem;display:grid;gap:.4rem;overflow-wrap:anywhere}
+#orbit-context .kb button:is(:hover,:focus-visible){background:#233e67;border-color:#86bfff;cursor:pointer}
+.kb pre{white-space:pre-wrap}
+.kb small{color:#97c8ff}
+.kb span{color:#becee4}
+.kb [role=status]:empty{display:none}
