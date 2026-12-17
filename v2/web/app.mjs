@@ -644,6 +644,14 @@ async function renderPlans(){
   };
   const terms=$('#plan-terms');
   terms.textContent='';
+  // Opt-in Stripe sandbox preview. Only the approved test link may be used.
+  const sandboxId=new URLSearchParams(location.hash.slice(1)).get('field-test');
+  let fieldPreview=false;
+  if(/^test_[A-Za-z0-9]+$/.test(sandboxId)&&globalThis.crypto?.subtle){
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(sandboxId));
+    if(view!==planView||plans.hidden)return;
+    fieldPreview=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')==='1aa0ffc9dd776ba8775039fc75c78828fad20fb5715b6c64a34ae51a309b96be';
+  }
   function draw(data,individual=false){
     grid.replaceChildren();
     for(const item of items){
@@ -664,6 +672,14 @@ async function renderPlans(){
       const price=data?.plans?.[id];
       let control;
       if(covered)control=link(all?'View my apps':'Open '+item.name,all?'/account':'/'+id);
+      else if(id==='field'&&fieldPreview&&data&&!data.live&&!data.error&&!price){
+        control=text('a','Test Field checkout');
+        control.className='orbit-button';
+        control.href='https://buy.stripe.com/'+sandboxId;
+        control.referrerPolicy='no-referrer';
+        label.textContent='Stripe sandbox · No charge';
+        list.prepend(text('li','Test only. This will not unlock Field.'));
+      }
       else if(all&&individual)control=action('Manage subscriptions',()=>api.billing('portal'));
       else if(price&&price.amount===(all?1400:700)&&price.interval==='month'){
         control=action(!signedIn?'Sign in to subscribe':data.live?all?'Get all apps':'Subscribe':'Test checkout',()=>api.billing('checkout',{plan:id,price:price.price}));
