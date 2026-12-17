@@ -43,7 +43,7 @@ export async function billing(req,e,action,send=fetch){
     if(!p.active||p.livemode!==live||p.billing_scheme!=='per_unit'||p.transform_quantity||
        p.recurring?.usage_type!=='licensed'||p.recurring.interval_count!==1||
        p.currency!=='eur'||
-       p.recurring.interval!=='month'||p.unit_amount!==(plan==='all-apps'?1400:700))throw Error('Unsupported price');
+       p.recurring.interval!=='month'||p.unit_amount!==(plan==='all-apps'?1400:plan==='field'?50:700))throw Error('Unsupported price');
     return {amount:p.unit_amount,interval:p.recurring.interval,price:p.id};
   }
   async function catalog(){
