@@ -74,7 +74,7 @@ function catalogMock(existing,bundle=1400){
  return async(url,opt)=>{
    if(url.includes('/prices/')){
      const id=url.split('/').pop();
-     return Response.json({...price,id,unit_amount:id==='price_d'?bundle:700});
+     return Response.json({...price,id,unit_amount:id==='price_d'?bundle:id==='price_b'?50:700});
    }
    if(url.includes('/subscriptions?'))return Response.json({data:existing.map(id=>({status:'active',items:{data:[{price:{id}}]}}))});
    return base(url,opt);
@@ -82,6 +82,7 @@ function catalogMock(existing,bundle=1400){
 }
 test('distinct apps can coexist but bundle overlap and duplicate purchases are blocked',async()=>{
  const buy=(plan,price,existing)=>call('checkout',JSON.stringify({plan,price}),catalogMock(existing),{},full);
+ assert.equal((await buy('field','price_b',[])).status,200);
  assert.equal((await buy('timeline','price_a',['price_b'])).status,200);
  assert.equal((await buy('timeline','price_a',['price_a'])).status,409);
  assert.equal((await buy('timeline','price_a',['price_d'])).status,409);
@@ -91,6 +92,7 @@ test('distinct apps can coexist but bundle overlap and duplicate purchases are b
 test('checkout rejects a mispriced bundle and publishes the agreed savings',async()=>{
  const r=await call('prices',null,catalogMock([]),{},full);
  const {plans}=await r.json();
- assert.equal(plans.timeline.amount+plans.field.amount+plans.longevity.amount-plans['all-apps'].amount,700);
+ assert.equal(plans.timeline.amount+plans.field.amount+plans.longevity.amount-plans['all-apps'].amount,50);
+ assert.equal(plans.field.amount,50);
  assert.equal((await call('checkout',JSON.stringify({plan:'all-apps',price:'price_d'}),catalogMock([],2100),{},full)).status,503);
 });
