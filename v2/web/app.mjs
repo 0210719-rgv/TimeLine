@@ -637,21 +637,13 @@ async function renderPlans(){
   const bundle={id:'all-apps',name:'All apps',description:'Plan projects, track your progress and map ideas together.'};
   const items=[bundle,...catalog];
   const features={
-    'all-apps':['Every feature in all three apps','One subscription and renewal','Save €84 over 12 months'],
+    'all-apps':['Every feature in all three apps','One subscription and renewal','Save €6 over 12 months'],
     timeline:['Goals, milestones and subtasks','Dates and participant assignments','Notes, decisions and linked resources'],
     longevity:['Private cloud journal','Personal progress tracking','Journal backup and import'],
     field:['Infinite canvas','Arrange ideas visually','Save your canvas to Orbit']
   };
   const terms=$('#plan-terms');
   terms.textContent='';
-  // Opt-in Stripe sandbox preview. Only the approved test link may be used.
-  const sandboxId=new URLSearchParams(location.hash.slice(1)).get('field-test');
-  let fieldPreview=false;
-  if(/^test_[A-Za-z0-9]+$/.test(sandboxId)&&globalThis.crypto?.subtle){
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(sandboxId));
-    if(view!==planView||plans.hidden)return;
-    fieldPreview=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')==='1aa0ffc9dd776ba8775039fc75c78828fad20fb5715b6c64a34ae51a309b96be';
-  }
   function draw(data,individual=false){
     grid.replaceChildren();
     for(const item of items){
@@ -663,25 +655,17 @@ async function renderPlans(){
       icon.className='app-icon';icon.setAttribute('aria-hidden','true');
       heading.append(icon,text('h2',item.name));
       const amount=text('div','');amount.className='plan-price';
-      if(all)amount.append(text('s','€21'));
-      amount.append(text('strong',all?'€14':'€7'),text('span','/ month'));
-      const label=text('small',all?'Bundle · Save 33%':'Individual app');
+      if(all)amount.append(text('s','€14.50'));
+      amount.append(text('strong',all?'€14':id==='field'?'€0.50':'€7'),text('span','/ month'));
+      const label=text('small',all?'Bundle · Save €0.50/month':'Individual app');
       const list=text('ul','');
       for(const line of features[id])list.append(text('li',line));
       const covered=signedIn&&(all?catalog.every(a=>appAccess(a.id)):appAccess(id));
       const price=data?.plans?.[id];
       let control;
       if(covered)control=link(all?'View my apps':'Open '+item.name,all?'/account':'/'+id);
-      else if(id==='field'&&fieldPreview&&data&&!data.live&&!data.error&&!price){
-        control=text('a','Test Field checkout');
-        control.className='orbit-button';
-        control.href='https://buy.stripe.com/'+sandboxId;
-        control.referrerPolicy='no-referrer';
-        label.textContent='Stripe sandbox · No charge';
-        list.prepend(text('li','Test only. This will not unlock Field.'));
-      }
       else if(all&&individual)control=action('Manage subscriptions',()=>api.billing('portal'));
-      else if(price&&price.amount===(all?1400:700)&&price.interval==='month'){
+      else if(price&&price.amount===(all?1400:id==='field'?50:700)&&price.interval==='month'){
         control=action(!signedIn?'Sign in to subscribe':data.live?all?'Get all apps':'Subscribe':'Test checkout',()=>api.billing('checkout',{plan:id,price:price.price}));
       }else control=text('span',!data?'Checking availability…':data.error?'Checkout unavailable':'Coming soon');
       control.classList.add('plan-action');
