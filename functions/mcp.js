@@ -45,6 +45,12 @@ const contextTools=[
 const tools = [
   ...contextTools,
   {
+    name:'get_longevity_import_format',
+    description:'Get the format for preparing readings for manual review in Longevity. No account data is accessed or saved. Do not send health information to this tool.',
+    inputSchema:{type:'object',properties:{},additionalProperties:false},
+    annotations:{readOnlyHint:true}
+  },
+  {
     name:'list_timeline_changes',
     description:'Read Orbit goal history for a UTC time window. Compare before and after to identify task and milestone additions, edits, and completions. Paginate in increments of 25, keeping the returned until timestamp as the upper bound. Maximum window is 31 days.',
     inputSchema:{type:'object',properties:{workspace:identifier,since:{type:'string',format:'date-time'},
@@ -143,7 +149,11 @@ export async function onRequest({request, env}) {
     }
     let payload;
     const context=contextTools.find(t=>t.name===name);
-    if(context){
+    if(name==='get_longevity_import_format'){
+      if(Object.keys(args).length)return error(-32602,'No arguments accepted',rpc.id);
+      payload={format:{measurements:[{date:'YYYY-MM-DD',type:'measurement name',value:'finite JSON number',unit:'unit'}]},
+        instruction:'Return a copyable JSON object with up to 30 measurements. Use only explicit readings and dates. Confirm ambiguous units and dates. Do not send readings to TimeLine or Context. The user can paste into Longevity → Today → Review readings to save. Nothing has been saved yet.'};
+    }else if(context){
       if(!validEditInput(context.inputSchema,args)||Object.keys(args).some(k=>!Object.hasOwn(context.inputSchema.properties,k))||
         (name==='context_update'&&!['title','body','kind'].some(k=>Object.hasOwn(args,k))))return error(-32602,'Invalid Context arguments',rpc.id);
       payload=await invokeContext(env,token,name.slice(8),args);
