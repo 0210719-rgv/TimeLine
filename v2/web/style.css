@@ -205,3 +205,48 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 #longevity-workspace .map-info-tabs button:hover,#longevity-workspace .longevity-tabs button:not([aria-pressed=true]):hover{background:#304362!important;color:#f1f5ff!important}
 #longevity-workspace :focus-visible{outline-color:var(--longevity-accent)}
 #longevity-workspace .map-photo:has(img){background:var(--longevity-inset)}
+
+/* Longevity • daily workspace */
+#longevity-workspace .longevity-hero{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:linear-gradient(110deg,#162842,#101c32);margin-bottom:12px}
+#longevity-workspace .longevity-title{font-size:26px}
+#longevity-workspace .longevity-icon{width:44px;height:44px;flex:0 0 44px;font-size:29px}
+#longevity-workspace .longevity-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#longevity-workspace .longevity-tabs button{padding:8px 1px;font-size:clamp(12px,2vw,15px);min-width:0}
+#longevity-workspace [hidden]{display:none!important}
+.ls-grid,.ls-guide,.ls-sites{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ls-card{min-width:0;padding:clamp(15px,2.3vw,26px);background:linear-gradient(130deg,#17253d,#111b2d);border:1px solid #314361;border-radius:18px;margin:0 0 16px;overflow-wrap:anywhere}
+.ls-card small{display:block;color:#7ddfd0;letter-spacing:.13em;font:650 11px system-ui;margin-bottom:8px}
+.ls-card h2{margin:6px 0;font-size:23px}
+.ls-card progress{width:100%;accent-color:#60dbcb;height:10px}
+.ls-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.ls-row>*{min-width:0;max-width:100%}
+.ls-card :is(select,input){box-sizing:border-box;max-width:100%;min-height:44px;background:#0c1525;color:#edf5ff;border:1px solid #425570;border-radius:10px;padding:10px;font-size:16px}
+.ls-card .ls-row :is(input,select){flex:1 1 112px;width:112px}
+.ls-card label{display:flex;align-items:center;gap:10px}
+.ls-card input[type=checkbox]{width:20px}
+#longevity-workspace button.ls-soft{background:#203451!important;border-color:#3b5374!important;color:#deebff!important}
+#longevity-workspace button.ls-soft:is(:hover,[aria-pressed=true]){background:#135454!important;border-color:#75d6c5!important}
+#longevity-workspace .ls-note{font:400 14px/1.5 system-ui;color:#b6c9e2;margin:10px 0}
+.ls-notice{color:#90eddc;position:sticky;top:8px;z-index:4;padding:12px;background:#123740;border-radius:10px}
+.ls-notice:empty{display:none}
+.ls-guide{grid-template-columns:minmax(125px,1fr) minmax(0,2fr);align-items:center}
+.ls-figure{position:relative;width:min(90%,220px);margin:auto}
+.ls-figure svg{width:100%;display:block}
+.ls-band{position:absolute;height:10px;border-radius:10px;transform:translate(-50%,-50%);background:#6dfbe0;box-shadow:0 0 20px #55ffe9}
+#longevity-workspace .map-info-tabs{display:flex;flex-wrap:wrap;overflow:visible}
+#longevity-workspace .map-info-tabs button{flex:1 1 auto;padding:6px 8px;min-height:36px}
+#longevity-workspace .map-photo{height:145px}
+#longevity-workspace .map-card-content,#longevity-workspace .map-card{min-width:0}
+#longevity-workspace .longevity-data label input[type=checkbox]{width:auto}
+@media(max-width:760px){
+.ls-grid{grid-template-columns:1fr;gap:0}
+#longevity-workspace .longevity-privacy{display:none}
+.ls-guide{grid-template-columns:26% minmax(0,1fr);gap:6px}
+#longevity-workspace .ls-sites button.ls-soft{padding:4px;font-size:12px;white-space:normal}
+.ls-sites{gap:5px}
+}
+.ls-card textarea{display:block;width:100%;box-sizing:border-box;background:#101a2e;color:white;min-height:90px;padding:10px;margin:8px 0;border-radius:10px}
+.ls-card summary{cursor:pointer;color:#b8d6ff;font-weight:600;padding:10px 0}
+.ls-recent{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:10px}
+.ls-recent small{grid-column:1/-1}
+.ls-recent strong{font-size:20px}
