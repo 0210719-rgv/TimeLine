@@ -147,3 +147,51 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .kb span{color:#becee4}
 .kb [role=status]:empty{display:none}
 .dependency-options{max-height:16rem;overflow:auto;display:grid;gap:.3rem}.dependency-options label{display:flex;align-items:center;gap:.6rem;overflow-wrap:anywhere}.dependency-options input[type=checkbox]{flex:none;width:auto;min-width:1.2rem}
+
+
+/* Longevity legacy layout: scoped, light cards and the original blue accent. */
+#longevity-workspace{max-width:1320px;color:#182033;padding:24px 20px 70px}
+#longevity-workspace .longevity-hero{background:linear-gradient(135deg,#101827,#1d4ed8);color:white;border:0;border-radius:16px;box-shadow:0 12px 40px #0f172a14}
+#longevity-workspace .longevity-icon{background:#ffffff22;color:white}
+#longevity-workspace .longevity-subtitle{color:#e0e9ff}
+#longevity-workspace .longevity-tabs{display:flex;overflow:auto;gap:7px;padding:7px;background:#fff;border-color:#dfe4ee;scrollbar-width:thin;border-radius:14px}
+#longevity-workspace .longevity-tabs button{flex:0 0 auto;white-space:nowrap;padding:10px 15px;color:#475569;background:#f1f5f9;min-height:42px;border:0}
+#longevity-workspace .longevity-tabs button[aria-pressed=true]{background:#2563eb;color:#fff}
+#longevity-workspace .longevity-view,#longevity-workspace #orbit-personal-records{background:#fff;color:#182033;border:1px solid #dfe4ee;border-radius:16px;box-shadow:0 12px 40px #0f172a0b}
+#longevity-workspace .longevity-view p,#longevity-workspace .longevity-muted,#longevity-workspace .longevity-section-heading p{color:#647084}
+#longevity-workspace label{color:#475569}
+#longevity-workspace input:not([type=checkbox]),#longevity-workspace textarea,#longevity-workspace select{background:#fff;color:#182033;border-color:#cbd5e1}
+#longevity-workspace button:not(.longevity-tabs button):not(.longevity-counter){background:#2563eb;color:white;border:1px solid #2563eb}
+#longevity-workspace .longevity-secondary,#longevity-workspace .map-info-tabs button,#longevity-workspace .personal-record-counts button{background:#edf2fb!important;color:#1e40af!important;border-color:#dbe4f4!important}
+#longevity-workspace .map-info-tabs button[aria-pressed=true]{background:#2563eb!important;color:white!important}
+#longevity-workspace .longevity-status,#longevity-workspace .map-status{color:#475569}
+#longevity-workspace .longevity-data details,#longevity-workspace .personal-record-list article,#longevity-workspace .longevity-list article{background:#f8fafc;color:#182033;border:1px solid #dfe4ee}
+#longevity-workspace .longevity-data details p{color:#647084}
+#longevity-workspace a{color:#1d4ed8;overflow-wrap:anywhere}
+#longevity-workspace .longevity-legacy-link{color:#1d4ed8}
+#longevity-workspace .longevity-dashboard-counts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:18px}
+#longevity-workspace .longevity-counter{display:grid;align-content:center;text-align:left;gap:8px;min-height:110px;background:white;color:#182033;border:1px solid #dfe4ee;border-radius:16px;padding:18px;box-shadow:0 8px 25px #0f172a0b;white-space:normal}
+.longevity-counter span{font-size:13px;color:#647084}.longevity-counter strong{font-size:30px;line-height:1;color:#182033}
+.longevity-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.longevity-chart{min-width:0;background:white;border:1px solid #dfe4ee;border-radius:16px;padding:18px;color:#182033;box-shadow:0 8px 25px #0f172a0b}
+.longevity-chart h3{font-size:16px;margin:0 0 12px}.longevity-chart canvas{display:block;width:100%;height:auto}.longevity-chart p{font-size:12px;color:#647084}
+.map-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px;max-width:none;padding:0}.map-heading>div{flex:1;min-width:210px}.map-heading h2{margin:0 0 4px}.map-heading p{margin:0}
+.map-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(106px,1fr));gap:10px;margin:14px 0}
+.map-stat{background:#f6f8fc;border:1px solid #e1e7f0;padding:14px;border-radius:12px;display:grid;gap:6px}.map-stat span{font-size:12px;color:#647084;text-transform:capitalize}.map-stat strong{font-size:26px;color:#182033}
+.map-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}.map-filters label{min-width:0}
+.map-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:16px;margin:16px 0}
+.map-card{overflow:hidden;background:#fff;border:1px solid #dfe4ee;border-radius:14px;min-width:0;box-shadow:0 6px 20px #0f172a09}
+.map-photo{background:linear-gradient(145deg,#eff6ff,#dbeafe);color:#1e40af;aspect-ratio:16/9;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;text-align:center;padding:10px;overflow:hidden}.map-photo img{width:100%;height:100%;object-fit:contain}.map-photo strong{font-size:17px;overflow-wrap:anywhere}.map-photo span{font-size:12px}
+.map-card-content{padding:15px;display:grid;gap:10px;min-width:0}.map-card h3{margin:0;font-size:19px;line-height:1.25;overflow-wrap:anywhere}.map-meta{display:flex;flex-wrap:wrap;gap:7px;font-size:11px;color:#475569}.map-meta span{background:#f1f5f9;border-radius:20px;padding:5px 8px}.map-availability{background:#fff4db;color:#854d0e;padding:5px 9px;border-radius:20px;font-size:12px;font-weight:650;justify-self:start}.map-availability[data-available=true]{background:#dcfce7;color:#166534}
+.map-info-tabs{display:flex;gap:4px;overflow:auto;scrollbar-width:thin}.map-info-tabs button{white-space:nowrap;flex:0 0 auto}
+.map-info-detail{min-height:64px;color:#475569;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 2px}
+.map-options,.map-backup,.research-item{background:#f8fafc;border:1px solid #dfe4ee;border-radius:12px;padding:12px}.map-options summary,.map-backup summary,.research-item summary{cursor:pointer;font-weight:650;color:#334155}.map-option{border-top:1px solid #dfe4ee;padding:12px 0;overflow-wrap:anywhere}.map-option p{margin:5px 0;font-size:12px}.map-option a{font-size:12px;display:inline-block;margin-right:12px}
+#longevity-workspace .map-editor{padding:18px;border:1px solid #cbd5e1;border-radius:12px;grid-template-columns:repeat(2,minmax(0,1fr));background:#f8fafc}.map-editor h3,.map-actions,.map-editor label:has(textarea){grid-column:1/-1}.map-actions{display:flex;gap:8px;flex-wrap:wrap}
+.map-empty{grid-column:1/-1;text-align:center;padding:25px;color:#647084!important;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px;margin:0}
+.map-backup{margin-top:18px}.map-backup button{margin:8px 8px 0 0}
+.research-list{display:grid;gap:10px}.research-item{display:grid;gap:8px}.research-item label{margin-top:10px}.research-item button{margin-top:10px}.plan-preview{white-space:pre-wrap;overflow-wrap:anywhere;color:#334155;background:#f8fafc;border:1px solid #dfe4ee;border-radius:12px;padding:16px;font:inherit;line-height:1.6}
+@media(max-width:1000px){.map-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#longevity-workspace .longevity-dashboard-counts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){#longevity-workspace{padding:16px 12px 60px}.map-grid,.longevity-charts{grid-template-columns:1fr}.map-filters{grid-template-columns:repeat(2,minmax(0,1fr))}#longevity-workspace .longevity-dashboard-counts{grid-template-columns:repeat(2,minmax(0,1fr))}#longevity-workspace .map-editor{grid-template-columns:1fr}#longevity-workspace .longevity-view{padding:15px}.map-heading>div{min-width:100%}.map-info-tabs button{padding:8px!important;font-size:12px!important}}
+
+.map-option-editor{grid-column:1/-1;padding:12px;border:1px solid #dfe4ee;border-radius:12px}.map-option-editor summary{cursor:pointer;font-weight:650}.map-option-editor .map-option{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.map-option-editor h4,.map-option-editor label:has(textarea){grid-column:1/-1}.map-option-editor .map-option button{justify-self:start}.map-filters label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;justify-content:flex-start}.map-filters label:has(input[type=checkbox]) input{width:auto}.plan-preview p{margin:5px 0}.plan-preview h2,.plan-preview h3,.plan-preview h4{margin:16px 0 8px}
+@media(max-width:640px){.map-option-editor .map-option{grid-template-columns:1fr}}

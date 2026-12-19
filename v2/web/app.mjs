@@ -1,3 +1,4 @@
+import {createInventory,createDashboard,createResearch,researchDocuments} from './longevity.mjs';
 import {createApi,projectContext} from './api.mjs';
 import {configuration} from './config.mjs';
 import {dependencyIndex, dependencySchedule, effectiveGoals, prerequisites, validateDependencies} from './timeline-dependencies.mjs';
@@ -198,9 +199,9 @@ journalForm.onsubmit=async event=>{event.preventDefault();if(journalBusy||!signe
 
 // Native personal record modules. No interpretation or recommendation is generated.
 const trackerSchemas={
-  daily:{title:'Daily activity',legacy:'dailyLogs',fields:[['date','Date','date'],['weight','Weight','number'],['sleepHours','Sleep hours','number'],['sleepQuality','Sleep quality','number'],['energy','Energy','number'],['stress','Stress','number'],['steps','Steps','number'],['pain','Pain','number'],['physicalLoad','Activity','text'],['notes','Notes','textarea']]},
-  food:{title:'Food diary',legacy:'foodLogs',fields:[['day','Date','date'],['time','Time','time'],['place','Place','text'],['description','Meal','text'],['quantity','Quantity','text'],['hungerBefore','Hunger before','number'],['energyAfter','Energy after','number'],['hungerLater','Hunger later','number'],['context','Notes','textarea']]},
-  recipe:{title:'Recipe diary',legacy:'recipeExperiments',fields:[['name','Recipe name','text'],['ingredients','Ingredients','textarea'],['protein','Protein','number'],['carbs','Carbohydrates','number'],['fiber','Fiber','number'],['sugar','Sugar','number'],['fat','Fat','number'],['result','Personal notes','textarea']]},
+  daily:{title:'Daily baseline log',legacy:'dailyLogs',fields:[['date','Date','date'],['weight','Weight','number'],['sleepHours','Sleep hours','number'],['sleepQuality','Sleep quality','number'],['energy','Energy','number'],['stress','Stress','number'],['steps','Steps','number'],['pain','Pain','number'],['physicalLoad','Activity','text'],['notes','Notes','textarea']]},
+  food:{title:'7-Day Food Log',legacy:'foodLogs',fields:[['day','Day / date','text'],['time','Time','time'],['place','Place','text'],['description','Meal','text'],['quantity','Quantity','text'],['hungerBefore','Hunger before','number'],['energyAfter','Energy after','number'],['hungerLater','Hunger later','number'],['context','Notes','textarea']]},
+  recipe:{title:'Recipe experiment',legacy:'recipeExperiments',fields:[['name','Recipe name','text'],['function','Expected function','text'],['ingredients','Ingredients','textarea'],['protein','Protein','number'],['carbs','Carbohydrates','number'],['fiber','Fiber','number'],['sugar','Sugar','number'],['fat','Fat','number'],['result','Personal notes','textarea']]},
   appointment:{title:'Appointments and reminders',legacy:'appointments',fields:[['name','Title','text'],['date','Date','date'],['time','Time','time'],['place','Location','text'],['status','Status','text'],['notes','Personal notes','textarea']]},
   measurement:{title:'Personal measurements',legacy:'measurements',fields:[['date','Date','date'],['type','Label','text'],['value','Value','number'],['unit','Unit','text'],['notes','Notes','textarea']]}
 };
@@ -235,8 +236,8 @@ const trackerFile=document.createElement('input');trackerFile.type='file';tracke
 longevityPanel.id='longevity-workspace';longevityPanel.className='longevity-workspace';
 const longevityHero=text('header','');longevityHero.className='longevity-hero';
 const longevityBrand=text('div','');longevityBrand.className='longevity-brand';const longevityIcon=text('span','♡');longevityIcon.className='longevity-icon';longevityIcon.setAttribute('aria-hidden','true');
-const longevityHeadline=text('div','');const longevityEyebrow=text('p','YOUR PRIVATE WELLNESS SPACE');longevityEyebrow.className='longevity-eyebrow';journalTitle.textContent='Longevity Research';journalTitle.className='longevity-title';longevityHeadline.append(longevityEyebrow,journalTitle);longevityBrand.append(longevityIcon,longevityHeadline);
-journalIntro.textContent='Reflect, record and revisit your personal wellbeing.';journalIntro.className='longevity-subtitle';
+const longevityHeadline=text('div','');const longevityEyebrow=text('p','YOUR PRIVATE WELLNESS SPACE');longevityEyebrow.className='longevity-eyebrow';journalTitle.textContent='Longevity Research System';journalTitle.className='longevity-title';longevityHeadline.append(longevityEyebrow,journalTitle);longevityBrand.append(longevityIcon,longevityHeadline);
+journalIntro.textContent='Baseline, daily logs, food experiments, measurements, plans and charts.';journalIntro.className='longevity-subtitle';
 const longevityPrivacy=text('span','● Private workspace');longevityPrivacy.className='longevity-privacy';longevityHero.append(longevityBrand,journalIntro,longevityPrivacy);
 const longevityTabs=text('nav','');longevityTabs.className='longevity-tabs';longevityTabs.setAttribute('aria-label','Longevity sections');
 const overview=text('section','');overview.className='longevity-overview';
@@ -252,76 +253,34 @@ const journalView=text('section','');journalView.className='longevity-view';cons
 const journalComposer=text('div','');journalComposer.className='longevity-composer';journalInput.rows=4;journalInput.placeholder='What would you like to remember today?';journalComposer.append(journalForm);journalSave.classList.add('longevity-primary');journalCancel.classList.add('longevity-secondary');journalStatus.classList.add('longevity-status');journalList.classList.add('longevity-list');journalView.append(journalTop,journalComposer,journalStatus,journalSearch,journalList);
 const dataView=text('section','');dataView.className='longevity-view longevity-data';const dataIntro=text('p','Your existing app and backup files are unchanged. Transfer only records you choose.');dataView.append(text('h2','Your data'),dataIntro,journalBackup,trackerMigration,journalLegacy);journalLegacy.classList.add('longevity-legacy-link');
 trackerPanel.className='longevity-view';trackerSave.classList.add('longevity-primary');trackerReload.classList.add('longevity-secondary');trackerReload.textContent='Refresh';trackerStatus.classList.add('longevity-status');
-const inventory = text('section', '');
-const inventoryList = text('div', '');
-const inventoryStatus = text('p', '');
-inventoryStatus.setAttribute('role','status');
-const inventoryFile = document.createElement('input');
-inventoryFile.type = 'file';
-inventoryFile.accept = '.json,application/json';
-const inventoryLabel = text('label','Import measurement-map.json ');
-inventoryLabel.append(inventoryFile);
-inventory.append(text('h2','Measurement inventory'), inventoryLabel, inventoryStatus, inventoryList);
-
-function renderInventory(rows) {
-  inventoryList.replaceChildren();
-  const items = rows.filter(row => row.body?.kind === 'measurement-map-item' && !row.archived);
-  inventoryList.append(text('p',items.length + ' inventory items'));
-  for (const {body} of items) {
-    const item = body.item;
-    const card = text('details','');
-    card.append(text('summary',item.name + ' · ' + item.status));
-    for (const key of ['category','priority','measures','use','comparison','frequency','notes']) {
-      if (item[key]) card.append(text('p',key + ' — ' + item[key]));
-    }
-    const photo = item.photo || item.photoUrl;
-    if (typeof photo === 'string' && /^(data:image\/(png|jpeg|webp);base64,|https:\/\/)/i.test(photo)) {
-      const image = document.createElement('img');
-      image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
-      image.style.maxWidth = '100%'; image.alt = item.name; image.src = photo;
-      card.append(image);
-    }
-    inventoryList.append(card);
-  }
+const longevityScope=()=>signedIn&&longevityAccess&&workspace&&trackerWorkspace===workspace?workspace:null;
+const longevitySave=(w,row)=>api.saveAppDocument(w,'longevity',row);
+const inventoryModule=createInventory({getScope:longevityScope,save:longevitySave,reload:()=>loadTracker()});
+const researchModule=createResearch({getScope:longevityScope,save:longevitySave,reload:()=>loadTracker()});
+const dashboardModule=createDashboard(view=>showLongevityView(view));
+const longevityViews={overview,journal:journalView,records:trackerPanel,inventory:inventoryModule.panel,data:dataView,plan:researchModule.plan,analyses:researchModule.analyses};
+let activeLongevityView='overview';const longevityTabButtons={};
+function showLongevityView(view){
+  const recordKind=Object.hasOwn(trackerSchemas,view)?view:null;
+  const actual=recordKind?'records':view;
+  if(!Object.hasOwn(longevityViews,actual))return;
+  if(recordKind&&trackerSelect.value!==recordKind){trackerSelect.value=recordKind;trackerResetForm();renderTracker();}
+  activeLongevityView=view;
+  for(const [id,panel] of Object.entries(longevityViews))panel.hidden=id!==actual;
+  for(const [id,button] of Object.entries(longevityTabButtons))button.setAttribute('aria-pressed',String(id===view));
 }
-
-inventoryFile.onchange = async () => {
-  const file = inventoryFile.files[0], w = workspace, g = trackerGeneration;
-  if (!file || trackerBusy || !trackerCurrent(g,w)) return;
-  inventoryFile.disabled = true;
-  let added = 0, skipped = 0;
-  try {
-    const {items} = JSON.parse(await file.text());
-    if (!Array.isArray(items) || !items.length || items.some(i => !i || typeof i.id !== 'string' || !i.id || typeof i.name !== 'string' || typeof i.status !== 'string')) throw Error('Invalid measurement map');
-    const rows = await api.appDocuments(w,'longevity');
-    const known = new Set(rows.map(row => row.document_id));
-    for (const item of items) {
-      if (!trackerCurrent(g,w)) return;
-      const id = 'map-' + item.id;
-      if (known.has(id)) { skipped++; continue; }
-      await api.saveAppDocument(w,'longevity',{document_id:id,revision:0,body:{kind:'measurement-map-item',item}});
-      known.add(id); added++;
-    }
-    if (!trackerCurrent(g,w)) return;
-    inventoryStatus.textContent = added + ' added · ' + skipped + ' already present';
-    await loadTracker();
-  } catch {
-    if (trackerCurrent(g,w)) inventoryStatus.textContent = 'Import interrupted after ' + added + ' additions. Select the backup again to resume.';
-  } finally { inventoryFile.value = ''; inventoryFile.disabled = false; }
-};
-const longevityViews={inventory,overview,journal:journalView,records:trackerPanel,data:dataView};let activeLongevityView='overview';const longevityTabButtons={};
-function showLongevityView(view){if(!Object.hasOwn(longevityViews,view))return;activeLongevityView=view;for(const [id,panel] of Object.entries(longevityViews)){panel.hidden=id!==view;longevityTabButtons[id].setAttribute('aria-pressed',String(id===view));} }
-for(const [id,label] of [['overview','Overview'],['journal','Journal'],['records','Records'],['inventory','Inventory'],['data','Data']]){const button=text('button',label);button.type='button';button.setAttribute('aria-pressed','false');button.onclick=()=>showLongevityView(id);longevityTabButtons[id]=button;longevityTabs.append(button);}
-longevityPanel.replaceChildren(longevityHero,longevityTabs,overview,journalView,trackerPanel,inventory,dataView);showLongevityView('overview');
+for(const [id,label] of [['overview','Dashboard'],['plan','Plan'],['analyses','Analyses'],['daily','Daily Log'],['food','7-Day Food Log'],['measurement','Measurements'],['recipe','Recipe Experiment'],['inventory','Measurement Map'],['journal','Journal'],['appointment','Appointments'],['data','Data & Sync']]){const button=text('button',label);button.type='button';button.setAttribute('aria-pressed','false');button.onclick=()=>showLongevityView(id);longevityTabButtons[id]=button;longevityTabs.append(button);}
+overview.replaceChildren(dashboardModule.panel);
+longevityPanel.replaceChildren(longevityHero,longevityTabs,overview,researchModule.plan,researchModule.analyses,journalView,trackerPanel,inventoryModule.panel,dataView);showLongevityView('overview');
 function updateLongevityMetrics(){journalMetric.textContent=journalRows.length?journalRows.length+' entries':'Start writing';recordsMetric.textContent=trackerRows.filter(row=>!row.archived).length+' records';}
 
 let trackerWorkspace=null,trackerGeneration=0,trackerRows=[],trackerEditing=null,trackerBusy=false,trackerPending=[],trackerInputs={};
 function trackerCurrent(g,w){return g===trackerGeneration&&w===workspace&&signedIn&&longevityAccess&&trackerWorkspace===w;}
 function trackerResetForm(){trackerEditing=null;trackerFields.replaceChildren();trackerInputs={};for(const [key,label,type] of trackerSchemas[trackerSelect.value].fields){const wrap=text('label',label),input=document.createElement(type==='textarea'?'textarea':'input');if(type!=='textarea')input.type=type;if(type==='number')input.step='any';if(type==='textarea')input.rows=2;input.name=key;input.setAttribute('aria-label',label);if(type==='text'||type==='textarea')input.maxLength=10000;wrap.append(input);trackerFields.append(wrap);trackerInputs[key]=input;}trackerSave.textContent='Save record';trackerCancel.hidden=true;}
-function clearTracker(){inventoryList.replaceChildren();inventoryStatus.textContent='';inventoryFile.value='';trackerGeneration++;trackerWorkspace=null;trackerRows=[];trackerPending=[];trackerBusy=false;trackerSearch.value='';trackerArchiveToggle.checked=false;trackerCounts.replaceChildren();trackerFile.value='';trackerPreview.textContent='';trackerRowsEl.replaceChildren();trackerStatus.textContent='';trackerImport.disabled=true;trackerSave.disabled=true;trackerReload.disabled=false;trackerSelect.disabled=false;trackerFile.disabled=false;trackerExport.disabled=true;trackerResetForm();}
+function clearTracker(){inventoryModule.clear();researchModule.clear();dashboardModule.clear();trackerGeneration++;trackerWorkspace=null;trackerRows=[];trackerPending=[];trackerBusy=false;trackerSearch.value='';trackerArchiveToggle.checked=false;trackerCounts.replaceChildren();trackerFile.value='';trackerPreview.textContent='';trackerRowsEl.replaceChildren();trackerStatus.textContent='';trackerImport.disabled=true;trackerSave.disabled=true;trackerReload.disabled=false;trackerSelect.disabled=false;trackerFile.disabled=false;trackerExport.disabled=true;trackerResetForm();}
 function renderTracker(){
   updateLongevityMetrics();trackerRowsEl.replaceChildren();trackerCounts.replaceChildren();
-  for(const [id,schema] of Object.entries(trackerSchemas)){const count=trackerRows.filter(row=>row.body.kind==='personal-'+id&&!row.archived).length;const button=text('button',schema.title+' · '+count);button.type='button';button.onclick=()=>{if(trackerBusy)return;trackerSelect.value=id;trackerResetForm();renderTracker();};trackerCounts.append(button);}
+  for(const [id,schema] of Object.entries(trackerSchemas)){const count=trackerRows.filter(row=>row.body.kind==='personal-'+id&&!row.archived).length;const button=text('button',schema.title+' · '+count);button.type='button';button.onclick=()=>{if(trackerBusy)return;trackerSelect.value=id;trackerResetForm();showLongevityView(id);renderTracker();};trackerCounts.append(button);}
   const kind=trackerSelect.value,query=trackerSearch.value.trim().toLowerCase();
   const records=trackerRows.filter(row=>row.body?.kind==='personal-'+kind&&(!row.archived||trackerArchiveToggle.checked)&&Object.values(row.body.fields).some(value=>String(value??'').toLowerCase().includes(query)));
   for(const row of records){const card=text('article','');const fields=row.body.fields;const title=fields.name||fields.description||fields.type||fields.date||fields.day||'Personal record';card.append(text('h3',title));if(row.archived)card.append(text('p','Archived'));for(const [key,label] of trackerSchemas[kind].fields){if(fields[key]!==undefined&&fields[key]!==null)card.append(text('p',label+': '+String(fields[key])));}
@@ -330,12 +289,12 @@ function renderTracker(){
   if(!records.length)trackerRowsEl.append(text('p','No matching records.'));
 }
 function trackerSetBusy(value){trackerBusy=value;trackerSave.disabled=value;trackerReload.disabled=value;trackerExport.disabled=value;trackerSelect.disabled=value;trackerFile.disabled=value;trackerImport.disabled=value||!trackerPending.length;}
-async function loadTracker(){if(!signedIn||!longevityAccess||!workspace||longevityPanel.hidden)return;const w=workspace,g=++trackerGeneration;const firstLoad=trackerWorkspace!==w;trackerWorkspace=w;if(firstLoad)trackerResetForm();trackerSetBusy(true);trackerStatus.textContent='Loading…';try{const results=await api.appDocuments(w,'longevity');if(!trackerCurrent(g,w))return;if(firstLoad)trackerResetForm();renderInventory(results);trackerRows=results.filter(row=>typeof row.body?.kind==='string'&&row.body.kind.startsWith('personal-')&&row.body.fields&&typeof row.body.fields==='object');renderTracker();trackerStatus.textContent='Synced with Orbit.';}catch{if(trackerCurrent(g,w))trackerStatus.textContent='Could not load records. Refresh to retry.';}finally{if(trackerCurrent(g,w))trackerSetBusy(false);}}
-trackerResetForm();trackerSelect.onchange=()=>{trackerResetForm();renderTracker();};trackerCancel.onclick=trackerResetForm;trackerReload.onclick=()=>{if(!trackerBusy)loadTracker();};
+async function loadTracker(){if(!signedIn||!longevityAccess||!workspace||longevityPanel.hidden)return;const w=workspace,g=++trackerGeneration;const firstLoad=trackerWorkspace!==w;trackerWorkspace=w;if(firstLoad)trackerResetForm();trackerSetBusy(true);trackerStatus.textContent='Loading…';try{const results=await api.appDocuments(w,'longevity');if(!trackerCurrent(g,w))return;if(firstLoad)trackerResetForm();inventoryModule.setRows(results);researchModule.setRows(results);dashboardModule.setRows(results);trackerRows=results.filter(row=>typeof row.body?.kind==='string'&&row.body.kind.startsWith('personal-')&&row.body.fields&&typeof row.body.fields==='object');renderTracker();trackerStatus.textContent='Synced with Orbit.';}catch{if(trackerCurrent(g,w)){trackerStatus.textContent='Could not load records. Refresh to retry.';inventoryModule.error();researchModule.error();}}finally{if(trackerCurrent(g,w))trackerSetBusy(false);}}
+trackerResetForm();trackerSelect.onchange=()=>{trackerResetForm();showLongevityView(trackerSelect.value);renderTracker();};trackerCancel.onclick=trackerResetForm;trackerReload.onclick=()=>{if(!trackerBusy)loadTracker();};
 trackerForm.onsubmit=async event=>{event.preventDefault();if(!signedIn||!longevityAccess||trackerBusy||trackerWorkspace!==workspace)return;const w=workspace,g=trackerGeneration,previous=trackerEditing;let body;try{body=cleanTrackerRecord(trackerSelect.value,Object.fromEntries(Object.entries(trackerInputs).map(([key,input])=>[key,input.value])));}catch(error){trackerStatus.textContent=error.message;return;}trackerSetBusy(true);try{await api.saveAppDocument(w,'longevity',{document_id:previous?.document_id||crypto.randomUUID(),revision:previous?.revision??0,body});if(!trackerCurrent(g,w))return;trackerResetForm();await loadTracker();}catch{if(trackerCurrent(g,w))trackerStatus.textContent='Save failed or record changed. Your draft is still here.';}finally{if(trackerCurrent(g,w))trackerSetBusy(false);}};
-trackerFile.onchange=async()=>{trackerPending=[];trackerImport.disabled=true;trackerPreview.textContent='';const file=trackerFile.files?.[0],w=workspace,g=trackerGeneration;if(!file)return;try{if(file.size>5000000)throw Error('Backup exceeds 5 MB.');const parsed=parseTrackerBackup(JSON.parse(await file.text()));if(!trackerCurrent(g,w)||trackerFile.files?.[0]!==file)return;trackerPending=parsed;trackerPreview.textContent=parsed.length+' eligible personal records. Import adds missing records only.';trackerImport.disabled=!parsed.length;}catch(error){if(trackerCurrent(g,w))trackerPreview.textContent=error.message;}};
-trackerImport.onclick=async()=>{if(!signedIn||!longevityAccess||trackerBusy||trackerWorkspace!==workspace||!trackerPending.length)return;const w=workspace,g=trackerGeneration;trackerSetBusy(true);let added=0,skipped=0;try{const existing=await api.appDocuments(w,'longevity');if(!trackerCurrent(g,w))return;const known=new Set(existing.map(row=>row.document_id));for(const row of existing){if(row.body?.kind?.startsWith('personal-')&&row.body.fields)known.add(await trackerBackupId(cleanTrackerRecord(row.body.kind.slice(9),row.body.fields)));}for(const body of trackerPending.slice()){const id=await trackerBackupId(body);if(!trackerCurrent(g,w))return;if(known.has(id)){skipped++;continue;}await api.saveAppDocument(w,'longevity',{document_id:id,revision:0,body});known.add(id);added++;}if(trackerCurrent(g,w)){trackerPending=[];trackerFile.value='';trackerPreview.textContent=added+' added, '+skipped+' already present.';await loadTracker();}}catch{if(trackerCurrent(g,w))trackerPreview.textContent=added+' added before an interruption. Refresh and retry; existing records are not replaced.';}finally{if(trackerCurrent(g,w))trackerSetBusy(false);}};
-trackerExport.onclick=async()=>{if(!signedIn||!longevityAccess||trackerBusy||trackerWorkspace!==workspace)return;const w=workspace,g=trackerGeneration;trackerExport.disabled=true;try{const rows=await api.appDocuments(w,'longevity');if(!trackerCurrent(g,w))return;const output={};for(const [kind,schema] of Object.entries(trackerSchemas))output[schema.legacy]=rows.filter(row=>!row.archived&&row.body?.kind==='personal-'+kind).map(row=>row.body.fields);const url=URL.createObjectURL(new Blob([JSON.stringify(output,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='orbit-personal-records.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);trackerPreview.textContent='Exported active personal records.';}catch{if(trackerCurrent(g,w))trackerPreview.textContent='Could not export a complete backup. Retry when connected.';}finally{if(trackerCurrent(g,w))trackerExport.disabled=trackerBusy;}};
+trackerFile.onchange=async()=>{trackerPending=[];trackerImport.disabled=true;trackerPreview.textContent='';const file=trackerFile.files?.[0],w=workspace,g=trackerGeneration;if(!file)return;try{if(file.size>5000000)throw Error('Backup exceeds 5 MB.');const raw=JSON.parse(await file.text());const parsed=parseTrackerBackup(raw);if(!trackerCurrent(g,w)||trackerFile.files?.[0]!==file)return;const research=researchDocuments(raw);if(!trackerCurrent(g,w)||trackerFile.files?.[0]!==file)return;trackerPending=[...parsed,...research];trackerPreview.textContent=trackerPending.length+' eligible personal records and research documents. Import adds missing records only.';trackerImport.disabled=!trackerPending.length;}catch(error){if(trackerCurrent(g,w))trackerPreview.textContent=error.message;}};
+trackerImport.onclick=async()=>{if(!signedIn||!longevityAccess||trackerBusy||trackerWorkspace!==workspace||!trackerPending.length)return;const w=workspace,g=trackerGeneration;trackerSetBusy(true);let added=0,skipped=0;try{const existing=await api.appDocuments(w,'longevity');if(!trackerCurrent(g,w))return;const known=new Set(existing.map(row=>row.document_id));for(const row of existing){if(row.body?.kind?.startsWith('personal-')&&row.body.fields)known.add(await trackerBackupId(cleanTrackerRecord(row.body.kind.slice(9),row.body.fields)));}for(const body of trackerPending.slice()){const id=body.document_id||await trackerBackupId(body);if(!trackerCurrent(g,w))return;if(known.has(id)){skipped++;continue;}await api.saveAppDocument(w,'longevity',{document_id:id,revision:0,body:body.body||body});known.add(id);added++;}if(trackerCurrent(g,w)){trackerPending=[];trackerFile.value='';trackerPreview.textContent=added+' added, '+skipped+' already present.';await loadTracker();}}catch{if(trackerCurrent(g,w))trackerPreview.textContent=added+' added before an interruption. Refresh and retry; existing records are not replaced.';}finally{if(trackerCurrent(g,w))trackerSetBusy(false);}};
+trackerExport.onclick=async()=>{if(!signedIn||!longevityAccess||trackerBusy||trackerWorkspace!==workspace)return;const w=workspace,g=trackerGeneration;trackerExport.disabled=true;try{const rows=await api.appDocuments(w,'longevity');if(!trackerCurrent(g,w))return;const output={};for(const [kind,schema] of Object.entries(trackerSchemas))output[schema.legacy]=rows.filter(row=>!row.archived&&row.body?.kind==='personal-'+kind).map(row=>row.body.fields);const plan=rows.find(r=>!r.archived&&r.body?.kind==='longevity-plan');const analyses=rows.find(r=>!r.archived&&r.body?.kind==='longevity-analyses');if(plan)output.planMarkdown=plan.body.markdown;if(analyses)output.analyses=analyses.body.data;const url=URL.createObjectURL(new Blob([JSON.stringify(output,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='orbit-personal-records.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);trackerPreview.textContent='Exported active personal records.';}catch{if(trackerCurrent(g,w))trackerPreview.textContent='Could not export a complete backup. Retry when connected.';}finally{if(trackerCurrent(g,w))trackerExport.disabled=trackerBusy;}};
 
 const home=$('#orbit-home'), orbitLogin=$('#orbit-login'), orbitLogout=$('#orbit-logout');
 const plans=$('#orbit-plans'), appInfo=$('#orbit-app-info');

@@ -8,7 +8,7 @@ const output=resolve(base,'dist');
 const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';
 if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)||!key.startsWith('sb_publishable_'))throw Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (publishable key only).');
 await mkdir(output,{recursive:true});
-for(const name of ['index.html','style.css','app.mjs'])await copyFile(resolve(base,'web',name),resolve(output,name));
+for(const name of ['index.html','style.css','app.mjs','longevity.mjs'])await copyFile(resolve(base,'web',name),resolve(output,name));
 await writeFile(resolve(output,'orbit-logo.png'),Buffer.from((await readFile(resolve(base,'web/orbit-logo.base64'),'utf8')).trim(),'base64'));
 await copyFile(resolve(base,'src/api.mjs'),resolve(output,'api.mjs'));
 await copyFile(resolve(base,'src/timeline-edit.mjs'),resolve(output,'timeline-edit.mjs'));
@@ -259,6 +259,3 @@ const nameEl=document.createElement('span'); nameEl.className='domain-name'; nam
   }
   await writeFile(resolve(output,name),source);
 }
-
-
-
