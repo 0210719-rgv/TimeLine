@@ -131,6 +131,16 @@ export async function onRequest({request, env}) {
     const editTool = isAdd ? addTask : editingTools.find(tool=>tool.name===name);
     if(editTool&&!validEditInput(editTool.inputSchema,args))return error(-32602,'Invalid editing arguments',rpc.id);
     const legacyAdd = isAdd&&Object.keys(args).every(key=>key==='workspace'||addTask.inputSchema.required.includes(key));
+    async function listDependencyGoals(){
+      const goals=[];
+      for(let offset=0;offset<=5000;offset+=25){
+        const page=await invoke(env,token,'list_timeline',{offset,...(args.workspace?{workspace:args.workspace}:{})});
+        if(page.error)return page;
+        if(!Array.isArray(page.goals))return {error:'invalid_response'};
+        goals.push(...page.goals);if(page.goals.length<25)return {goals};
+      }
+      return {error:'dependency_validation_unavailable'};
+    }
     let payload;
     const context=contextTools.find(t=>t.name===name);
     if(context){
@@ -139,16 +149,18 @@ export async function onRequest({request, env}) {
       payload=await invokeContext(env,token,name.slice(8),args);
     }else if(name==='plan_timeline') payload=await planTimeline(invoke,env,token,args);
     else if(editTool&&!legacyAdd) payload=await editTimeline(
-      (operation,ids,writes)=>editDocuments(env,token,args.workspace,operation,ids,writes),name,args);
+      (operation,ids,writes)=>editDocuments(env,token,args.workspace,operation,ids,writes),name,args,listDependencyGoals);
     else {
       payload=await invoke(env,token,name,args);
       if(name==='update_timeline_task_status'&&payload.error==='not_found'){
         payload=await editTimeline(
-          (operation,ids,writes)=>editDocuments(env,token,args.workspace,operation,ids,writes),name,args);
+          (operation,ids,writes)=>editDocuments(env,token,args.workspace,operation,ids,writes),name,args,listDependencyGoals);
       }
     }
     if(payload.error==='invalid_token')return unauthorized();
     const guidance={domain_not_found:'Use list_timeline_domains to select a workspace domain.',forbidden:name==='create_timeline_goal'?'Reconnect Orbit and allow creating TimeLine goals':'Reconnect Orbit and allow editing or domain and participant management for this workspace.',
+      invalid_dependency:'Choose an existing prerequisite outside the item hierarchy and avoid circular links.',
+      dependency_validation_unavailable:'The workspace could not be fully read to validate prerequisites.',
       participant_not_found:'Use list_timeline_participants to find an existing participant ID.',
       conflict:'Read the latest revision and retry only if the change is still needed.',
       domain_in_use:'This domain is referenced by TimeLine records. Reassign them before deleting it.'};

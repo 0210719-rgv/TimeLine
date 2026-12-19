@@ -146,3 +146,4 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .kb small{color:#97c8ff}
 .kb span{color:#becee4}
 .kb [role=status]:empty{display:none}
+.dependency-options{max-height:16rem;overflow:auto;display:grid;gap:.3rem}.dependency-options label{display:flex;align-items:center;gap:.6rem;overflow-wrap:anywhere}.dependency-options input[type=checkbox]{flex:none;width:auto;min-width:1.2rem}

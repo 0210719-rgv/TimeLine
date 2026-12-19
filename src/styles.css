@@ -596,3 +596,4 @@ select {
 .editable-work .work-title::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: 12px; }
 .editable-work .work-title:focus-visible::after { outline: 2px solid var(--primary); }
 .editable-work > .nav-button { position: relative; z-index: 2; margin: 6px 6px 0 0; }
+.dependency-state{font-size:.82rem;font-weight:600;white-space:normal;overflow-wrap:anywhere}

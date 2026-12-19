@@ -1,12 +1,14 @@
 import {createApi,projectContext} from './api.mjs';
 import {configuration} from './config.mjs';
+import {dependencyIndex, dependencySchedule, effectiveGoals, prerequisites, validateDependencies} from './timeline-dependencies.mjs';
+const todayLocal=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Dublin'});
 const $ = s=>document.querySelector(s);
 const status = s=>$('#status').textContent=s;
 let api, rows=[], active=null, workspace=null, loadVersion=0;
 const login=$('#login'), app=$('#app'), dialog=$('#editor'), edit=$('#edit');
 const field=n=>edit.elements.namedItem(n);
 const roadmap=$('#roadmap'), manager=$('#record-manager'), switchView=$('#switch-view');
-let preferenceUserId=null, showingCompleted;
+let preferenceUserId=null, showingCompleted, roadmapPlanningDate;
 function completedPreferenceKey(){
   return preferenceUserId&&workspace ? 'orbit:timeline:show-completed:'+preferenceUserId+':'+workspace : null;
 }
@@ -21,7 +23,11 @@ function restoreCompletedPreference(){
 }
 function sendRoadmap(background=false){
   if(roadmap?.contentWindow && workspace && rows.some(row=>row.collection==='config'&&!row.archived)){
-    roadmap.contentWindow.postMessage({type:'timeline-data',rows,showCompleted:showingCompleted,refreshDetail:true,background:background===true},location.origin);
+    roadmapPlanningDate=todayLocal();
+    const goals=effectiveGoals(rows.filter(r=>r.collection==='goals'&&!r.archived).map(r=>r.body),roadmapPlanningDate);
+    const effective=new Map(goals.map(goal=>[goal.id,goal]));
+    const projected=rows.map(row=>row.collection==='goals'&&!row.archived?{...row,body:effective.get(row.body.id)}:row);
+    roadmap.contentWindow.postMessage({type:'timeline-data',rows:projected,showCompleted:showingCompleted,refreshDetail:true,background:background===true},location.origin);
   }
 }
 function showRoadmap(){
@@ -85,9 +91,9 @@ async function changeRoadmapGoalStatus(message,recipient){
   }
   try{
     const status=message.completed?'completed':'active';
-    const body=message.milestoneId===undefined?{...row.body,status}:{...row.body,
+    const body=message.milestoneId===undefined?{...row.body,status,completedDate:message.completed?todayLocal():null}:{...row.body,
       milestones:milestones.map(item=>item===record?{...item,status,
-        completedDate:message.completed?new Date().toISOString().slice(0,10):null}:item)};
+        completedDate:message.completed?todayLocal():null}:item)};
     await api.save(currentWorkspace,{...row,body});
   }catch(error){
     reply(error.message);
@@ -716,6 +722,14 @@ function renderHome(){
   const timelineLink=document.querySelector('[data-app="timeline"] .orbit-button');timelineLink.firstChild.textContent=timelineAccess?'Open TimeLine ':'Explore TimeLine ';
   if(!signedIn||!timelineAccess)return;
   const goals=rows.filter(r=>r.collection==='goals'&&!r.archived);
+  const dependencyItems=dependencyIndex(goals.map(r=>r.body));
+  const schedule=dependencySchedule(goals.map(r=>r.body),todayLocal());
+  for(const [id,result] of schedule){
+    const entry=dependencyItems.get(id);
+    if(!result.recentlyUnblocked||entry.item.status==='completed')continue;
+    const link=text('a','');link.append(text('span','Unblocked · '+entry.item.title));
+    link.href='/timeline?goal='+encodeURIComponent(entry.goal.id);link.dataset.route='';summary.append(link);
+  }
   const count=text('p','');count.className='goal-count';count.append(text('strong',String(goals.length)),text('span','goals in your workspace'));summary.append(count);
   const upcoming=goals.filter(r=>r.body.targetDate&&r.body.status!=='completed').sort((a,b)=>a.body.targetDate.localeCompare(b.body.targetDate)).slice(0,3);
   for(const row of upcoming){
@@ -839,7 +853,7 @@ async function load({background=false}={}){
     const previous=rows[index];
     return row.collection===previous.collection&&row.document_id===previous.document_id&&
       row.revision===previous.revision&&row.archived===previous.archived;
-  }))return;
+  })){if(roadmapPlanningDate!==todayLocal()){sendRoadmap(true);renderHome();}return;}
   contextVersion++;contextRemote=null;contextRefresh.disabled=false;
   rows=next;if(dialog.open)renderTaskAssignees();render();sendRoadmap(background);renderHome();
   if(!contextPanel.hidden)renderContext();
@@ -911,7 +925,6 @@ const extra=text('section','');
 extra.className='record-options';
 taskAssignees.after(extra);
 let applyOptions, editorWorkspace;
-const todayLocal=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Dublin'});
 function visitWork(goal,fn){
   function walk(parent,key,kind){
     for(const item of parent[key]||[]){
@@ -1015,6 +1028,35 @@ function optionsFor(record){
       bind('category','Category');
       links('bases','Related bases',config.bases||[]);
     }
+    const allGoals=rows.filter(r=>r.collection==='goals'&&!r.archived&&r.document_id!==active.document_id).map(r=>r.body).concat(active.body);
+    const indexed=dependencyIndex(allGoals);
+    const initialDependencies=prerequisites(record);
+    const initialSet=new Set(initialDependencies);
+    const selected=new Set(initialDependencies);
+    const dependencyBox=text('details','');dependencyBox.dataset.name='dependencies';
+    const dependencyHeading=text('summary','');dependencyBox.append(dependencyHeading);extra.append(dependencyBox);
+    const schedule=dependencySchedule(allGoals,todayLocal()).get(record.id);
+    const note=text('p','Dates in this form are your original plan. TimeLine and the planning connector automatically show adjusted dates based on prerequisite completion.');
+    dependencyBox.append(note);
+    if(schedule?.blockedBy.length)dependencyBox.append(text('p','Blocked by: '+schedule.blockedBy.map(id=>indexed.get(id)?.item.title||id).join(', ')));
+    if(schedule?.adjusted)dependencyBox.append(text('p','Effective schedule: '+(schedule.startDate||'—')+' to '+(schedule.targetDate||'—')));
+    const search=input('Find prerequisite','search','',dependencyBox);
+    const list=text('div','');list.className='dependency-options';dependencyBox.append(list);
+    function drawDependencies(){
+      dependencyHeading.textContent='Prerequisites ('+selected.size+')';
+      const entries=[...indexed.values()].filter(entry=>entry.item.id!==record.id&&!entry.ancestors.some(a=>a.id===record.id)&&!indexed.get(record.id)?.ancestors.some(a=>a.id===entry.item.id));
+      for(const id of selected)if(!entries.some(entry=>entry.item.id===id))entries.unshift({item:{id,title:id+' (unavailable)'},kind:'missing',goal:{title:''}});
+      list.replaceChildren();
+      for(const entry of entries){
+        const label=entry.kind+' · '+entry.item.title+(entry.goal.id!==entry.item.id?' — '+entry.goal.title:'');
+        if(!selected.has(entry.item.id)&&!label.toLowerCase().includes(search.value.toLowerCase()))continue;
+        const check=input(label,'checkbox','',list);check.checked=selected.has(entry.item.id);
+        check.onchange=()=>{check.checked?selected.add(entry.item.id):selected.delete(entry.item.id);dependencyHeading.textContent='Prerequisites ('+selected.size+')';};
+      }
+    }
+    search.oninput=drawDependencies;drawDependencies();
+    dependencyBox.open=selected.size>0;
+    readers.push(item=>{if(selected.size!==initialSet.size||[...selected].some(id=>!initialSet.has(id))){item.dependencies=[...selected];delete item.dependsOn;}});
     const tags=input('Tags, separated by commas','text',(record.tags||[]).join(', '));
     const initial=tags.value;
     readers.push(item=>{if(tags.value!==initial)item.tags=[...new Set(tags.value.split(',').map(t=>t.trim()).filter(Boolean))];});
@@ -1445,6 +1487,20 @@ async function save(archive,op={}){
     const target=applyOptions(item,source);
     if(target&&Object.keys(op).length)throw Error('Save the move before doing another action.');
     const copy=transformWork(source,op);
+    if(source.collection==='goals'&&!source.archived){
+      const fresh=await api.documents(current);
+      if(current!==workspace)throw Error('Workspace changed.');
+      const drafts=[source,...(target?[target]:[])];
+      const originalGoals=fresh.filter(r=>r.collection==='goals'&&!r.archived).map(r=>r.body);
+      const old=dependencyIndex(originalGoals);
+      const proposed=originalGoals.filter(g=>!drafts.some(d=>d.document_id===g.id)).concat(drafts.map(d=>d.body));
+      const changed=dependencyIndex(proposed);
+      for(const [id,entry] of changed){
+        const before=old.get(id);
+        const links=prerequisites(entry.item);
+        if(links.length&&(!before||JSON.stringify(links)!==JSON.stringify(prerequisites(before.item))||JSON.stringify(entry.ancestors.map(a=>a.id))!==JSON.stringify(before.ancestors.map(a=>a.id))))validateDependencies(proposed,id,links);
+      }
+    }
     if(target)await api.saveMove(current,[source,target]);
     else await api.save(current,source);
     dialog.close();

@@ -12,6 +12,7 @@ for(const name of ['index.html','style.css','app.mjs'])await copyFile(resolve(ba
 await writeFile(resolve(output,'orbit-logo.png'),Buffer.from((await readFile(resolve(base,'web/orbit-logo.base64'),'utf8')).trim(),'base64'));
 await copyFile(resolve(base,'src/api.mjs'),resolve(output,'api.mjs'));
 await copyFile(resolve(base,'src/timeline-edit.mjs'),resolve(output,'timeline-edit.mjs'));
+await copyFile(resolve(base,'src/timeline-dependencies.mjs'),resolve(output,'timeline-dependencies.mjs'));
 await writeFile(resolve(output,'config.mjs'),`export const configuration = ${JSON.stringify({url,key,accountsEnabled:process.env.ORBIT_ACCOUNTS_ENABLED==='1'})};\n`);
 if(process.env.ORBIT_ACCOUNTS_ENABLED==='1'){
   const fieldSource=await mkdtemp(resolve(tmpdir(),'orbit-field-'));
@@ -156,6 +157,14 @@ parent.postMessage({type:'timeline-ready'},location.origin);
   peopleButton.addEventListener('click',()=>parent.postMessage({type:'timeline-edit',id:goal.id,assignments:true},location.origin));
   actions.append(statusButton,editButton,peopleButton);
   $('#detail-content').prepend(actions,feedback);
+  function appendDependencyState(element,item){
+    const state=item?.dependencyState;if(!state)return;
+    const badge=document.createElement('p');badge.className='dependency-state';
+    badge.textContent=state.invalid?'Dependency needs attention':state.blockedBy.length?'Blocked · '+state.blockedBy.length+' prerequisite(s)':state.recentlyUnblocked?'Recently unblocked':'Adjusted schedule';
+    if(state.shiftDays)badge.textContent+=' · moved '+state.shiftDays+' day(s)';
+    element.append(badge);
+  }
+  appendDependencyState(actions,goal);
   function appendWorkEdit(item,kind,id){
     const button=document.createElement('button');
     button.type='button';
@@ -171,6 +180,14 @@ parent.postMessage({type:'timeline-ready'},location.origin);
       parent.postMessage({type:'timeline-edit',id:goal.id,work:{kind,id}},location.origin);
     });
     title.replaceChildren(button);
+    const found=kind==='milestone'?goal.milestones.find(x=>x.id===id):taskEntries(goal).find(x=>x.task.id===id)?.task;
+    appendDependencyState(item,found);
+    if(kind==='milestone'){
+      const edit=document.createElement('button');edit.type='button';edit.className='nav-button';edit.textContent='Edit milestone';
+      edit.addEventListener('keydown',event=>event.stopPropagation());
+      edit.addEventListener('click',event=>{event.stopPropagation();parent.postMessage({type:'timeline-edit',id:goal.id,work:{kind,id}},location.origin);});
+      item.append(edit);
+    }
   }
   for(const item of $('#detail-content').querySelectorAll('[data-edit-task-id]')){
     if(item.dataset.editTaskId)appendWorkEdit(item,'task',item.dataset.editTaskId);
