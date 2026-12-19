@@ -36,3 +36,17 @@ test('task note and date round trip through full goal read',async()=>{
   assert.equal(read.body.tasks[0].notes,'first and second');
   assert.equal(read.body.tasks[0].targetDate,task.targetDate);
 });
+
+test('milestone editing accepts prerequisites and refuses cyclic or missing links before writing',async()=>{
+ const doc={id:'g',revision:2,body:{id:'g',milestones:[{id:'m',title:'Milestone',tasks:[]}],tasks:[{id:'t',title:'Task',dependencies:['m']}]}};
+ const other={id:'other',tasks:[{id:'permit',title:'Permit'}]};
+ let writes=0;
+ const request=async op=>{if(op==='write_goals')writes++;return {documents:[structuredClone(doc)]};};
+ const list=async()=>({goals:[doc.body,other]});
+ const args={goal:'g',milestoneId:'m',revision:2,dependencies:['permit']};
+ assert.ok(validEditInput(schema('edit_timeline_milestone'),args));
+ assert.equal((await editTimeline(request,'edit_timeline_milestone',{...args,dependencies:['t']},list)).error,'invalid_dependency');
+ assert.equal((await editTimeline(request,'edit_timeline_milestone',{...args,dependencies:['missing']},list)).error,'invalid_dependency');
+ assert.equal(writes,0);
+ await editTimeline(request,'edit_timeline_milestone',args,list);assert.equal(writes,1);
+});

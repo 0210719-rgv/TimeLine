@@ -1,3 +1,4 @@
+import {validateDependencies} from './timeline-dependencies.mjs';
 const idPattern = '^[a-zA-Z0-9_-]{1,128}$';
 const id = {type:'string',pattern:idPattern};
 const revision = {type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER};
@@ -8,7 +9,7 @@ const summary = {type:'string',maxLength:4000};
 const date = {type:['string','null'],format:'date'};
 const dates = {startDate:date,targetDate:date};
 const participantIds = {type:'array',items:id,maxItems:50,uniqueItems:true};
-const metadata = {notes:{type:"string",maxLength:32000},tags:{type:"array",items:title,maxItems:50,uniqueItems:true},priority:{type:"string",enum:["low","medium","high","critical"]}};
+const metadata = {dependencies:participantIds,notes:{type:"string",maxLength:32000},tags:{type:"array",items:title,maxItems:50,uniqueItems:true},priority:{type:"string",enum:["low","medium","high","critical"]}};
 const taskFields = {...metadata,title,summary,...dates,assignedTo:participantIds,finalOwnerId:nullableId,priority:{type:'string',enum:['low','medium','high','critical']}};
 const contentFields = {title,summary,...dates};
 const peopleFields = {ownerIds:participantIds,participantIds};
@@ -36,15 +37,15 @@ export const editingTools = [
     ['goal','title','domain'],{goal:id,...goalEditFields,status:{type:'string',enum:['planned','active']}}),
   tool('get_timeline_goal','Read one complete goal including tasks, dates and notes. Read before editing to preserve existing notes.',
     ['goal'],{goal:id},{readOnly:true}),
-  tool('edit_timeline_task','Edit a task or subtask title, description, priority, assignees, dates or notes. Notes replace the full text, so read get_timeline_goal before appending. Use null to clear a date. Read the goal revision first.',
+  tool('edit_timeline_task','Edit a task or subtask title, description, priority, assignees, dates, prerequisites or notes. Dependencies are workspace item IDs; pass [] to clear. Notes replace the full text, so read get_timeline_goal before appending. Use null to clear a date. Read the goal revision first.',
     ['goal','taskId','revision'],{...task,...taskFields}),
   tool('move_timeline_task','Move a task within or between goals, milestones or parent tasks. The destination defaults to the current goal. Omit position to append, or supply a zero-based position. When changing goals, provide both current revisions.',
     ['goal','taskId','revision'],{...task,...placement,targetGoal:id,targetRevision:revision}),
-  tool('edit_timeline_goal','Edit an existing goal title, description, notes, dates, period, owners or participants. Read the goal revision first.',
+  tool('edit_timeline_goal','Edit an existing goal title, description, notes, dates, prerequisites, period, owners or participants. Read the goal revision first.',
     ['goal','revision'],{...goal,...goalEditFields}),
   tool('add_timeline_milestone','Add a milestone with a stable ID and optional dates, owners and participants to an existing goal. Read the goal revision first.',
     ['goal','milestoneId','title','revision'],{...milestone,...goalFields}),
-  tool('edit_timeline_milestone','Edit a milestone title, description, dates, owners or participants. Read the goal revision first.',
+  tool('edit_timeline_milestone','Edit a milestone title, description, dates, prerequisites, owners or participants. Read the goal revision first.',
     ['goal','milestoneId','revision'],{...milestone,...goalFields}),
   tool('list_timeline_participants','Read assignable TimeLine participants and their configuration revision.',[],{},{readOnly:true}),
   tool('add_timeline_participant','Add a person or assistant as an assignable participant. This does not grant workspace access. Read the participant configuration revision first.',
@@ -84,6 +85,7 @@ function updateFields(record,input,fields,requireChange=true){
   const supplied=Object.keys(fields).filter(key=>Object.hasOwn(input,key));
   if(requireChange&&!supplied.length)fail('invalid_input');
   for(const key of supplied)record[key]=typeof input[key]==='string'?input[key].trim():input[key];
+  if(Object.hasOwn(input,'dependencies'))delete record.dependsOn;
   if(record.startDate&&record.targetDate&&record.startDate>record.targetDate)fail('invalid_date_range');
 }
 
@@ -192,7 +194,16 @@ function editDomains(name,args,document){
   updateFields(domains[index],args,domainFields);
 }
 
-export async function editTimeline(request,name,args){
+export async function editTimeline(request,name,args,listGoals){
+  async function checkDependencies(drafts,itemId){
+    if(!Object.hasOwn(args,'dependencies')||!args.dependencies.length)return null;
+    if(!listGoals)return {error:'dependency_validation_unavailable'};
+    const listing=await listGoals();if(listing.error)return listing;
+    const goals=listing.goals.filter(goal=>!drafts.some(draft=>draft.id===goal.id)).concat(drafts);
+    try{validateDependencies(goals,itemId,args.dependencies);}
+    catch{return {error:'invalid_dependency'};}
+    return null;
+  }
   if(name==='create_timeline_goal'){
     const configResult=await request('read_participants',['config'],null);
     if(configResult.error)return configResult;
@@ -205,6 +216,7 @@ export async function editTimeline(request,name,args){
     const body={id:args.goal,status:args.status??'planned',priority:'medium',summary:'',
       tasks:[],milestones:[],ownerIds:[],participantIds:[],bases:[],tags:[]};
     updateFields(body,args,goalEditFields);
+    const dependencyError=await checkDependencies([body],body.id);if(dependencyError)return dependencyError;
     return request('create_goal',[args.goal],[{body}]);
   }
   if(name==='get_timeline_goal'){
@@ -246,6 +258,8 @@ export async function editTimeline(request,name,args){
         if(ids.some(id=>!users.some(user=>user.id===id)))fail('participant_not_found');
       }
       editGoals(name,args,source,target);
+      const dependencyError=await checkDependencies(snapshot.documents.map(d=>d.body),args.taskId??args.milestoneId??args.goal);
+      if(dependencyError)return dependencyError;
     }
   }catch(error){
     const known=['invalid_input','invalid_date_range','invalid_record','ambiguous_id','destination_not_found','invalid_position','not_found','id_exists','participant_not_found'];
